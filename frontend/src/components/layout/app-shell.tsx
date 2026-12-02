@@ -236,8 +236,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <button onClick={toggleTheme} className="flex flex-1 items-center gap-2 rounded-xl px-2 py-2 text-sm text-ink-2 hover:bg-surface-2">
               {dark ? <Sun className="size-4" /> : <Moon className="size-4" />} {dark ? "Light mode" : "Dark mode"}
             </button>
-            <button onClick={logout} className="rounded-xl px-2.5 py-2 text-ink-2 hover:bg-surface-2" aria-label="Sign out" title="Sign out">
-              <LogOut className="size-4" />
+            <button onClick={logout} className="flex items-center gap-2 rounded-xl px-2.5 py-2 text-sm text-ink-2 hover:bg-out-soft hover:text-out" title="Sign out">
+              <LogOut className="size-4" /> Sign out
             </button>
           </div>
         </div>
@@ -255,6 +255,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <NotificationBell />
             <button onClick={toggleTheme} className="rounded-full p-2 text-ink-2 hover:bg-surface-2" aria-label="Toggle dark mode">
               {dark ? <Sun className="size-5" /> : <Moon className="size-5" />}
+            </button>
+            <button onClick={logout} className="rounded-full p-2 text-ink-2 hover:bg-surface-2" aria-label="Sign out" title="Sign out">
+              <LogOut className="size-5" />
             </button>
           </div>
         </header>
@@ -287,7 +290,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <Dialog open={moreOpen} onOpenChange={setMoreOpen}>
         <DialogContent title="Menu">
           <NavLinks reviewCount={reviewCount} onNavigate={() => setMoreOpen(false)} />
-          <button onClick={logout} className="mt-3 flex w-full items-center gap-3 rounded-xl px-3 py-2 text-sm text-ink-2 hover:bg-surface-2">
+          <button onClick={logout} className="mt-3 flex w-full items-center gap-3 rounded-xl border-t border-line px-3 py-3 text-sm font-semibold text-out hover:bg-out-soft">
             <LogOut className="size-[18px]" /> Sign out
           </button>
         </DialogContent>

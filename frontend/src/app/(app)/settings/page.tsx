@@ -14,6 +14,7 @@ import { api, ApiError } from "@/lib/api";
 import { applyTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 import type { CategorisationMode, Preferences } from "@/types/api";
+import { LogOut } from "lucide-react";
 
 const MODES: { value: CategorisationMode; title: string; body: string }[] = [
   { value: "ALWAYS_ASK", title: "Always ask", body: "Every new transaction waits for you. Arth still shows its best guess." },
@@ -47,7 +48,10 @@ export default function SettingsPage() {
 
   return (
     <>
-      <PageHeader title="Settings" />
+      <PageHeader title="Settings" actions={
+        <Button variant="outline" onClick={async () => { await api.post("/auth/logout").catch(() => undefined); window.location.href = "/login"; }}>
+          <LogOut /> Sign out
+        </Button>} />
       {prefs.isError ? <ErrorState error={prefs.error} retry={() => prefs.refetch()} /> : !draft ? <Skeleton className="h-96" /> : (
         <div className="max-w-3xl space-y-6">
           <Panel title="How new transactions are categorised">
