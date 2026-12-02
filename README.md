@@ -65,7 +65,11 @@ Net Worth → add mutual funds (search by name; NAVs refresh nightly from AMFI),
 Everything you add can be deleted: transactions (one, many, or a whole import via *Undo* in Integrations), accounts, categories, investments, loans, budgets, goals and their entries, recurring items, rules and notifications. Deleted imported rows stay deleted when you re-import; Settings → Your data lets them come back.
 
 ## Notifications by e-mail (optional)
-In-app notifications always work. For e-mail, set `SPRING_MAIL_HOST`, `SPRING_MAIL_PORT`, `SPRING_MAIL_USERNAME`, `SPRING_MAIL_PASSWORD` and `MAIL_FROM` in `.env` (any SMTP provider), then turn e-mail on in Settings.
+In-app notifications always work. For e-mail (password reset, alerts), either:
+- **Brevo** (free, 300/day, works on Render's free plan, which blocks mail ports): set `BREVO_API_KEY` (brevo.com → SMTP & API → API keys) and `MAIL_FROM`, a sender you verified in Brevo; or
+- **SMTP** (any provider, needs open mail ports): set `SPRING_MAIL_HOST`, `SPRING_MAIL_PORT`, `SPRING_MAIL_USERNAME`, `SPRING_MAIL_PASSWORD` and `MAIL_FROM`.
+
+Then turn e-mail on in Settings for alerts; password reset e-mails work as soon as it's configured.
 
 ## Security
 Optional two-step sign-in (any authenticator app) in Settings; set `MFA_ENCRYPTION_KEY` in `.env` first. Settings also has password change, a full JSON export and account deletion.

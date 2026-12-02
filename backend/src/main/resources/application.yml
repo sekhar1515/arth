@@ -52,8 +52,12 @@ app:
   # Where links in e-mails point
   public-url: ${PUBLIC_URL:http://localhost:3000}
   mail:
-    # From address for e-mail notifications. E-mail is off unless SPRING_MAIL_HOST and this are set.
+    # From address for e-mails (password reset, alerts). With Brevo it must be a sender verified in Brevo.
     from: ${MAIL_FROM:}
+    from-name: ${MAIL_FROM_NAME:Arth}
+    # Brevo (brevo.com) API key: sends over HTTPS, so it works where mail ports are blocked (e.g. Render's free plan).
+    # E-mail is off unless MAIL_FROM and either BREVO_API_KEY or SPRING_MAIL_HOST are set.
+    brevo-api-key: ${BREVO_API_KEY:}
   registration:
     # open (anyone can sign up), invite (needs the code below) or closed
     mode: ${REGISTRATION_MODE:open}
