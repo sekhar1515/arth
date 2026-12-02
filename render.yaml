@@ -21,6 +21,12 @@ services:
       # Your Vercel address, e.g. https://arth-yourname.vercel.app (used in e-mail links)
       - key: PUBLIC_URL
         sync: false
+      # E-mail (password reset, alerts) through Brevo, free 300/day: brevo.com → SMTP & API → API keys.
+      # MAIL_FROM must be a sender you verified in Brevo (Senders, domains & IPs → Senders).
+      - key: BREVO_API_KEY
+        sync: false
+      - key: MAIL_FROM
+        sync: false
       - key: JWT_SECRET
         generateValue: true
       - key: MFA_ENCRYPTION_KEY
