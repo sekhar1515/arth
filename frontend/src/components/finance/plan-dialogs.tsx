@@ -85,7 +85,9 @@ export function PlanDialog({ holding: given, holdings = [], kind: wanted, plan, 
             ? "On each SIP date Arth adds the units at that day's NAV. If it's paid from your parents' bank, leave \"Not from a bank account here\" so your own balance isn't touched."
             : "On each SIP date Arth adds the units at that day's NAV and takes the amount out of the bank account you pick.")
           : pf ? "Your PF grows each month by your contribution plus your employer's. It comes out of your salary, so no bank account is needed."
-            : "On each date Arth adds the amount to this investment's value and, if you pick a bank account, takes it out of that account."}>
+            : holding?.owner === "PARENTS"
+              ? "On each date Arth adds the amount to this investment's value. If it's paid from your parents' bank, leave \"Not from a bank account here\" so your own balance isn't touched."
+              : "On each date Arth adds the amount to this investment's value and, if you pick a bank account, takes it out of that account."}>
         {!plan && (options.length > 0 || given) && (
           <div className="mb-4"><Field label={kind === "SIP" ? "Fund" : "Investment"} htmlFor="plan-holding">
             <Select id="plan-holding" value={selectedId} onChange={(e) => setSelectedId(e.target.value)}>
@@ -162,19 +164,22 @@ export function PfDialog({ owner = "SELF", open, onOpenChange }: { owner?: Holdi
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent title="Add your PF / EPF" description="Enter today's balance from the EPFO passbook (or UMANG app). Add the monthly contributions and Arth grows it every month.">
+      <DialogContent title={owner === "PARENTS" ? "Add parents' PF / EPF" : "Add your PF / EPF"}
+        description={owner === "PARENTS"
+          ? "Enter today's balance from their EPFO passbook (or UMANG app). It's tracked with their investments, not counted in your net worth."
+          : "Enter today's balance from the EPFO passbook (or UMANG app). Add the monthly contributions and Arth grows it every month."}>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Name" htmlFor="pf-name"><Input id="pf-name" value={f.name} onChange={(e) => set({ name: e.target.value })} /></Field>
           <Field label="Balance today" htmlFor="pf-balance" hint="Employee + employer share, as on the passbook">
             <AmountInput id="pf-balance" className="num" value={f.balance} onValueChange={(v) => set({ balance: v })} autoFocus />
           </Field>
-          <Field label="Your monthly contribution (optional)" htmlFor="pf-amount" hint="Usually 12% of basic pay">
+          <Field label={owner === "PARENTS" ? "Monthly contribution (optional)" : "Your monthly contribution (optional)"} htmlFor="pf-amount" hint="Usually 12% of basic pay">
             <AmountInput id="pf-amount" className="num" value={f.amount} onValueChange={(v) => set({ amount: v })} />
           </Field>
           <Field label="Employer's monthly contribution" htmlFor="pf-employer" hint="The EPF part (excluding pension)">
             <AmountInput id="pf-employer" className="num" value={f.employerAmount} onValueChange={(v) => set({ employerAmount: v })} />
           </Field>
-          <Field label="Added on" htmlFor="pf-day" hint="Day your salary is credited">
+          <Field label="Added on" htmlFor="pf-day" hint={owner === "PARENTS" ? "Day the contribution is credited" : "Day your salary is credited"}>
             <Select id="pf-day" value={f.dayOfMonth} onChange={(e) => set({ dayOfMonth: e.target.value })}>
               {Array.from({ length: 28 }, (_, i) => i + 1).map((d) => <option key={d} value={d}>{ordinal(d)} of each month</option>)}
             </Select>

@@ -61,7 +61,7 @@ export function GroupCard({ g, negative, onAction, fetchable, planLabel, manageH
     <section className="overflow-hidden rounded-3xl border border-line bg-surface">
       <header className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-b border-line px-5 py-3.5">
         <h3 className="font-semibold">{g.label}</h3>
-        <div className="text-right">
+        <div className="shrink-0 text-right">
           <span className={cn("num font-semibold", negative && "text-out")}>{inr(g.value)}</span>
           {g.gain !== null && <Gain value={g.gain} pct={g.gainPct} className="ml-2" />}
           {g.dayChange != null && <DayChange value={g.dayChange} className="ml-2" />}

@@ -1,7 +1,8 @@
 "use client";
 
 import { Briefcase, FileUp, Pause, Pencil, Play, Plus, RefreshCw, Repeat, Trash2, TrendingUp } from "lucide-react";
-import { useMemo, useState } from "react";
+import { Suspense, useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/layout/app-shell";
 import { canFetchPrice, HoldingDialog, ImportHoldingsDialog, UpdateValueDialog } from "@/components/finance/networth-dialogs";
@@ -23,8 +24,13 @@ import type { Holding, HoldingOwner, InvestmentPlan, NetWorthItem } from "@/type
 
 const short = (d: string | null) => (d ? formatDate(d, { day: "numeric", month: "short" }) : "—");
 
-export default function InvestmentsPage() {
-  const [owner, setOwner] = useState<HoldingOwner>("SELF");
+function InvestmentsInner() {
+  // Whose tab is open lives in the URL (?owner=PARENTS), so refresh, back and shared links stay on Parents
+  // instead of silently resetting to "My investments".
+  const router = useRouter();
+  const owner: HoldingOwner = useSearchParams().get("owner") === "PARENTS" ? "PARENTS" : "SELF";
+  const setOwner = (next: HoldingOwner) =>
+    router.replace(next === "PARENTS" ? "/investments?owner=PARENTS" : "/investments", { scroll: false });
   // only the open tab is re-checked every minute; the other one just shows its total
   const mineP = usePortfolio("SELF", owner === "SELF");
   const parentsP = usePortfolio("PARENTS", owner === "PARENTS");
@@ -49,7 +55,7 @@ export default function InvestmentsPage() {
   const s = nw.data;
   const groups = (s?.assetGroups ?? []).filter((g) => g.items.some((i) => i.kind === "HOLDING"));
   const byId = (id: string) => holdings.data?.find((h) => h.id === id);
-  const ownHoldings = (holdings.data ?? []).filter((h) => (h.owner ?? "SELF") === owner);
+  const ownHoldings = (holdings.data ?? []).filter((h) => (h.owner ?? "SELF") === owner && !h.archived);
   const ownPlans = (plans.data ?? []).filter((p) => ownHoldings.some((h) => h.id === p.holdingId));
   const plansFor = (holdingId: string) => ownPlans.filter((p) => p.holdingId === holdingId);
 
@@ -136,12 +142,12 @@ export default function InvestmentsPage() {
       />
 
       <div role="tablist" aria-label="Whose investments" className="-mt-2 mb-4 flex flex-wrap gap-2">
-        {([["SELF", "My investments", mineP.data], ["PARENTS", "Parents' investments", parentsP.data]] as const).map(([key, label, data]) => (
+        {([["SELF", "My investments", mineP], ["PARENTS", "Parents' investments", parentsP]] as const).map(([key, label, query]) => (
           <button key={key} role="tab" aria-selected={owner === key} onClick={() => setOwner(key)}
             className={cn("rounded-2xl border px-4 py-2 text-left text-sm transition-colors",
               owner === key ? "border-peacock-2 bg-surface font-semibold text-ink shadow-sm" : "border-line bg-surface-2 text-ink-2 hover:text-ink")}>
             {label}
-            <span className="num block text-xs font-normal text-ink-3">{data ? inr(data.holdingsValue) : "…"}</span>
+            <span className="num block text-xs font-normal text-ink-3">{query.data ? inr(query.data.holdingsValue) : query.isError ? "Couldn't load" : "…"}</span>
           </button>
         ))}
       </div>
@@ -164,12 +170,12 @@ export default function InvestmentsPage() {
             <div className="rounded-3xl border border-line bg-surface p-5 sm:col-span-1">
               <p className="text-sm text-ink-2">Invested value today</p>
               <p className="num mt-1 text-3xl font-semibold tracking-tight">{inr(s.holdingsValue)}</p>
-              <p className="mt-1 text-xs text-ink-3">You put in {inr(s.investedInHoldings)} <Gain value={s.holdingsGain} pct={s.holdingsGainPct} className="ml-1" /></p>
+              <p className="mt-1 text-xs text-ink-3">{parents ? "They put in" : "You put in"} {inr(s.investedInHoldings)} <Gain value={s.holdingsGain} pct={s.holdingsGainPct} className="ml-1" /></p>
               <p className="mt-2 flex flex-wrap items-center gap-2 text-xs text-ink-2">
                 {s.holdingsXirr != null ? (
                   <><XirrBadge value={s.holdingsXirr} /> <span className="text-ink-3">based on {s.holdingsXirrCount} of {s.holdingsCount} {s.holdingsCount === 1 ? "holding" : "holdings"}</span></>
                 ) : (
-                  <span className="text-ink-3">Tap &ldquo;Show XIRR&rdquo; on a holding to see your yearly return.</span>
+                  <span className="text-ink-3">Tap &ldquo;Show XIRR&rdquo; on a holding to see {parents ? "the" : "your"} yearly return.</span>
                 )}
               </p>
               <div className="mt-3 grid grid-cols-2 gap-2">
@@ -281,7 +287,7 @@ export default function InvestmentsPage() {
           )}
 
           <section className="space-y-4">
-            {groups.length > 0 && <h2 className="font-display text-lg font-semibold">What you hold</h2>}
+            {groups.length > 0 && <h2 className="font-display text-lg font-semibold">{parents ? "What they hold" : "What you hold"}</h2>}
             <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-2">
               {groups.map((g) => (
                 <GroupCard key={g.key} g={g} onAction={onAction}
@@ -315,6 +321,14 @@ export default function InvestmentsPage() {
       {lotsFor && <PurchasesDialog holding={lotsFor} open onOpenChange={(o) => !o && setLotsFor(null)} />}
       {confirmDialog}
     </>
+  );
+}
+
+export default function InvestmentsPage() {
+  return (
+    <Suspense fallback={<Skeleton className="h-96" />}>
+      <InvestmentsInner />
+    </Suspense>
   );
 }
 

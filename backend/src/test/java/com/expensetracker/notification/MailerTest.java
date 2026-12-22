@@ -69,4 +69,16 @@ class MailerTest {
         stop();
         assertFalse(mailer("me@gmail.com", "", 201).available());
     }
+
+    @Test
+    void unavailableWithoutAUsablePublicUrlOrSender() {
+        ObjectProvider<JavaMailSender> none = mock(ObjectProvider.class);
+        // A blank PUBLIC_URL (easy to leave blank on Render) would make reset links relative and useless.
+        Mailer blankUrl = new Mailer(none, "me@gmail.com", "Arth", "", "", "xkeysib-test", "https://api.brevo.com/v3/smtp/email");
+        assertFalse(blankUrl.available());
+        assertTrue(blankUrl.missingConfig().stream().anyMatch(m -> m.startsWith("PUBLIC_URL")));
+        Mailer badSender = new Mailer(none, "not-an-address", "Arth", "https://arth.example/", "", "xkeysib-test", "https://api.brevo.com/v3/smtp/email");
+        assertFalse(badSender.available());
+        assertEquals("https://arth.example", badSender.appUrl()); // trailing slash normalised for link building
+    }
 }

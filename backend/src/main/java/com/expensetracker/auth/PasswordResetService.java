@@ -93,9 +93,14 @@ public class PasswordResetService {
                 + "Someone (hopefully you) asked to reset your Arth password. Open this link within 30 minutes to choose a new one:\n\n"
                 + link + "\n\n"
                 + "If you didn't ask for this, ignore this e-mail. Your password stays the same.";
-        if (!mailer.sendAccountEmail(user.getEmail(), "reset your password", body)) {
-            // No e-mail server configured (typical for a local or personal install): the operator can pass the link on.
-            log.warn("E-mail isn't configured, so this password reset link was not sent. Give it to the account owner only: {}", link);
+        if (!mailer.available()) {
+            // No e-mail configured (typical for a local or personal install): the operator can pass the link on.
+            log.warn("E-mail isn't configured (missing {}), so this password reset link was not sent. Give it to the account owner only: {}",
+                    String.join(", ", mailer.missingConfig()), link);
+        } else if (!mailer.sendAccountEmail(user.getEmail(), "reset your password", body)) {
+            // A provider is configured but refused/failed: say so plainly and never log the usable link.
+            log.error("Password reset e-mail could not be sent via {}. Check the provider key/credentials, that MAIL_FROM is a verified sender, "
+                    + "and that PUBLIC_URL is the deployed web address. The reset link is deliberately not logged.", mailer.providerName());
         }
     }
 

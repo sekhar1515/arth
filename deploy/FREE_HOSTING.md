@@ -104,7 +104,7 @@ Neon keeps a short restore window on the free plan; don't treat it as a backup. 
 - **Big imports:** a free API has a tiny CPU share. Import statements a few months at a time; a single file with thousands of rows can exceed Vercel's 120-second proxy limit. Re-importing a file is always safe: rows already there are skipped.
 - **Updating:** push to `main` and both Render and Vercel redeploy automatically.
 - **Outgrowing free:** move the API to Render's Starter plan (no sleep, more CPU), or the whole stack to one VPS with `docker-compose.prod.yml` (see `DEPLOY.md`).
-- **E-mail (needed for "Forgot password" and e-mail alerts):** add `SPRING_MAIL_HOST`, `SPRING_MAIL_USERNAME`, `SPRING_MAIL_PASSWORD`, `MAIL_FROM` on Render, e.g. with Brevo's free SMTP (`smtp-relay.brevo.com`, port 587). Without it, reset links appear only in Render's logs.
+- **E-mail (needed for "Forgot password" and e-mail alerts):** use Brevo's HTTPS API, not SMTP: Render's free plan blocks mail ports, so SMTP will time out. On Render -> arth-api -> Environment set `BREVO_API_KEY` (brevo.com -> SMTP & API -> API keys), `MAIL_FROM` (a sender verified in Brevo under Senders, domains & IPs -> Senders), and `PUBLIC_URL` (your Vercel address from step 3, no trailing slash). Redeploy, then check Render's logs for `E-mail enabled via Brevo` and test with "Forgot password" on the login page. Without this, reset links appear only in Render's logs.
 
 ## Troubleshooting
 
