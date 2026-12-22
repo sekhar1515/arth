@@ -82,7 +82,7 @@ export function NotificationSettings() {
           </div>
           <div>
             <p className="text-sm font-semibold">By e-mail</p>
-            <p className="text-[13px] text-ink-2">{draft.emailAvailable ? "Sent to your sign-in address." : "This server doesn't have e-mail set up. Whoever runs Arth can add SMTP settings (see README)."}</p>
+            <p className="text-[13px] text-ink-2">{draft.emailAvailable ? "Sent to your sign-in address." : "This server doesn't have e-mail set up. Whoever runs Arth can add Brevo or SMTP settings (see README)."}</p>
             <label className="mt-2 flex items-center gap-2 text-sm">
               <input type="checkbox" className="size-4 accent-[var(--peacock)]" disabled={!draft.emailAvailable} checked={draft.emailEnabled} onChange={(e) => save({ emailEnabled: e.target.checked })} /> Send e-mails
             </label>

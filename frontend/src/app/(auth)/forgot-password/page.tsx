@@ -14,7 +14,7 @@ function ForgotPassword() {
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [emailAvailable, setEmailAvailable] = useState(true);
+  const [emailAvailable, setEmailAvailable] = useState<boolean | null>(null);
 
   useEffect(() => {
     api.get<{ emailAvailable: boolean }>("/auth/registration-info").then((r) => setEmailAvailable(r.emailAvailable)).catch(() => {});
@@ -43,7 +43,7 @@ function ForgotPassword() {
           If an account exists for <strong className="text-ink">{email}</strong>, we&apos;ve sent a link to reset your password. It works for 30 minutes.
           Check your spam folder if it doesn&apos;t arrive in a few minutes.
         </p>
-        {!emailAvailable && (
+        {emailAvailable === false && (
           <p className="mt-4 rounded-2xl bg-marigold-soft p-3 text-sm text-marigold-ink">
             E-mail isn&apos;t set up on this server yet, so the link was written to the server log instead. Ask whoever runs this Arth to pass it on.
           </p>
@@ -57,6 +57,11 @@ function ForgotPassword() {
     <div className="w-full max-w-sm">
       <h1 className="font-display text-3xl font-semibold tracking-tight">Forgot your password?</h1>
       <p className="mt-1 text-sm text-ink-2">Enter your e-mail and we&apos;ll send you a link to choose a new one.</p>
+      {emailAvailable === false && (
+        <p role="alert" className="mt-4 rounded-2xl bg-marigold-soft p-3 text-sm text-marigold-ink">
+          E-mail isn&apos;t set up on this server yet, so no reset link can be sent. Ask whoever runs this Arth to set up Brevo or SMTP (see README), or to pass you the link from the server log.
+        </p>
+      )}
       <form onSubmit={submit} className="mt-8 space-y-4">
         <Field label="E-mail" htmlFor="email">
           <Input id="email" type="email" autoComplete="email" required autoFocus value={email} onChange={(e) => setEmail(e.target.value)} />

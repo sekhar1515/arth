@@ -29,6 +29,15 @@ spring:
     serialization:
       write-dates-as-timestamps: false
     default-property-inclusion: always
+  # SMTP is only used when SPRING_MAIL_HOST is set (Brevo's HTTPS API is preferred where mail ports are blocked).
+  # Auth + STARTTLS on by default, with timeouts so a dead mail server can't hang a password-reset request.
+  mail:
+    properties:
+      mail.smtp.auth: ${SPRING_MAIL_SMTP_AUTH:true}
+      mail.smtp.starttls.enable: ${SPRING_MAIL_STARTTLS:true}
+      mail.smtp.connectiontimeout: 10000
+      mail.smtp.timeout: 10000
+      mail.smtp.writetimeout: 10000
 
 server:
   port: ${PORT:8080}
@@ -49,14 +58,14 @@ app:
     cookie-secure: ${COOKIE_SECURE:true}
     # Encrypts two-factor secrets at rest. Recommended: openssl rand -base64 32. Falls back to a key derived from JWT_SECRET.
     mfa-key: ${MFA_ENCRYPTION_KEY:}
-  # Where links in e-mails point
+  # Where links in e-mails point: the deployed web address in production (not blank, not the API address)
   public-url: ${PUBLIC_URL:http://localhost:3000}
   mail:
     # From address for e-mails (password reset, alerts). With Brevo it must be a sender verified in Brevo.
     from: ${MAIL_FROM:}
     from-name: ${MAIL_FROM_NAME:Arth}
     # Brevo (brevo.com) API key: sends over HTTPS, so it works where mail ports are blocked (e.g. Render's free plan).
-    # E-mail is off unless MAIL_FROM and either BREVO_API_KEY or SPRING_MAIL_HOST are set.
+    # E-mail is off unless MAIL_FROM, a valid PUBLIC_URL, and either BREVO_API_KEY or SPRING_MAIL_HOST are set.
     brevo-api-key: ${BREVO_API_KEY:}
   registration:
     # open (anyone can sign up), invite (needs the code below) or closed
