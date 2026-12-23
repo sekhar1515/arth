@@ -122,13 +122,81 @@ export function Signed({ value, pct, className }: { value: number; pct?: number 
 const dayLabel = (d: string, o: Intl.DateTimeFormatOptions) => formatDate(d + "T12:00:00+05:30", o);
 const monthName = (m: string, o: Intl.DateTimeFormatOptions = { month: "short", year: "numeric" }) => dayLabel(m + "-15", o);
 
+const BIG_FALL_PCT = -2;
+
+function relativeDayLabel(key: string): string {
+  const today = isoDay(new Date());
+  const yesterday = isoDay(new Date(Date.now() - 86_400_000));
+  if (key === today) return "Today";
+  if (key === yesterday) return "Yesterday";
+  return dayLabel(key, { weekday: "long" });
+}
+
+function moveSentence(m: Move, when: string): string {
+  const dir = m.change > 0 ? "Up" : m.change < 0 ? "Down" : "No change";
+  if (m.change === 0) return `No change ${when}`;
+  return `${dir} ${inr(Math.abs(m.change))}${m.pct != null ? ` (${percent(Math.abs(m.pct)).replace("+", "")})` : ""} ${when}`;
+}
+
 export function NetWorthMoves({ daily, monthly, title = "How your net worth changed", valueLabel = "Net worth", note }: {
   daily: Move[]; monthly: Move[]; title?: string; valueLabel?: string; note?: string;
 }) {
   const [view, setView] = useState<"daily" | "monthly">("daily");
+  const [expanded, setExpanded] = useState(false);
   const [shown, setShown] = useState(31);
   const rows = view === "daily" ? daily : monthly;
   const chart = useMemo(() => [...(view === "daily" ? daily.slice(0, 30) : monthly.slice(0, 12))].reverse(), [view, daily, monthly]);
+  const last3 = daily.slice(0, 3);
+  const last3Net = last3.reduce((s, m) => s + m.change, 0);
+  const last3Base = last3.length ? last3[last3.length - 1].netWorth - last3[last3.length - 1].change : 0;
+  const last3Pct = last3.length ? pctOf(last3Net, last3Base) : null;
+
+  const chartAndTable = (
+    <>
+      <div className="mt-4 h-44">
+        <ResponsiveContainer width="100%" height="100%">
+          <BarChart data={chart} margin={{ left: -8, right: 4, top: 8 }}>
+            <CartesianGrid vertical={false} stroke="var(--line)" />
+            <XAxis dataKey="key" tickLine={false} axisLine={false} minTickGap={20} tick={{ fill: "var(--ink-3)", fontSize: 11 }}
+              tickFormatter={(k: string) => (view === "daily" ? dayLabel(k, { day: "numeric", month: "short" }) : monthName(k, { month: "short" }))} />
+            <YAxis tickFormatter={inrCompact} tickLine={false} axisLine={false} width={56} tick={{ fill: "var(--ink-3)", fontSize: 11 }} />
+            <ReferenceLine y={0} stroke="var(--line)" />
+            <Tooltip cursor={{ fill: "var(--surface-2)" }} contentStyle={{ borderRadius: 12, border: "1px solid var(--line)", background: "var(--surface)" }}
+              labelFormatter={(k) => (view === "daily" ? dayLabel(String(k), { weekday: "short", day: "numeric", month: "short" }) : monthName(String(k), { month: "long", year: "numeric" }))}
+              formatter={(v) => [(Number(v) >= 0 ? "+" : "−") + inr(Math.abs(Number(v))), "Change"]} />
+            <Bar dataKey="change" radius={[4, 4, 4, 4]} maxBarSize={28}>
+              {chart.map((m) => <Cell key={m.key} fill={m.change >= 0 ? "var(--in)" : "var(--out)"} />)}
+            </Bar>
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+
+      <div className="mt-4 overflow-hidden rounded-2xl border border-line">
+        <div className="grid grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)] gap-3 border-b border-line bg-surface-2 px-4 py-2 text-xs font-medium text-ink-3">
+          <span>{view === "daily" ? "Day" : "Month"}</span>
+          <span className="text-right">Change</span>
+          <span className="text-right">{view === "daily" ? valueLabel : `Month-end ${valueLabel.toLowerCase()}`}</span>
+        </div>
+        <ul className="divide-y divide-line">
+          {(view === "daily" ? rows.slice(0, shown) : rows).map((m) => (
+            <li key={m.key} className="grid grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)] items-center gap-3 px-4 py-2.5 text-sm">
+              <span className="min-w-0">
+                {view === "daily" ? dayLabel(m.key, { weekday: "short", day: "numeric", month: "short", year: "numeric" }) : monthName(m.key, { month: "long", year: "numeric" })}
+                {view === "daily" && m.gapDays && m.gapDays > 1 && <span className="block text-[11px] text-ink-3">over {m.gapDays} days (no record in between)</span>}
+                {view === "monthly" && m.current && <span className="block text-[11px] text-ink-3">so far</span>}
+                {view === "monthly" && m.from && <span className="block text-[11px] text-ink-3">from {dayLabel(m.from, { day: "numeric", month: "short" })}</span>}
+              </span>
+              <span className="text-right"><Signed value={m.change} pct={m.pct} /></span>
+              <span className="num text-right text-ink-2">{inr(m.netWorth)}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+      {view === "daily" && rows.length > shown && (
+        <button className="mt-3 min-h-11 text-sm font-medium text-peacock hover:underline" onClick={() => setShown((n) => n + 31)}>Show earlier days</button>
+      )}
+    </>
+  );
 
   return (
     <section className="rounded-3xl border border-line bg-surface p-5" aria-label={title}>
@@ -140,7 +208,7 @@ export function NetWorthMoves({ daily, monthly, title = "How your net worth chan
         <div role="tablist" aria-label="Period" className="inline-flex rounded-full bg-surface-2 p-1 text-sm">
           {(["daily", "monthly"] as const).map((v) => (
             <button key={v} role="tab" aria-selected={view === v} onClick={() => setView(v)}
-              className={cn("rounded-full px-4 py-1.5 font-medium transition-colors", view === v ? "bg-surface text-ink shadow-sm" : "text-ink-2 hover:text-ink")}>
+              className={cn("min-h-11 rounded-full px-4 py-1.5 font-medium transition-colors", view === v ? "bg-surface text-ink shadow-sm" : "text-ink-2 hover:text-ink")}>
               {v === "daily" ? "Daily" : "Monthly"}
             </button>
           ))}
@@ -151,50 +219,38 @@ export function NetWorthMoves({ daily, monthly, title = "How your net worth chan
         <p className="mt-4 rounded-2xl border border-dashed border-line p-6 text-center text-sm text-ink-3">
           {view === "daily" ? "Arth saves this every night. The daily change shows from tomorrow." : "The monthly change shows once there are two days saved."}
         </p>
+      ) : view === "monthly" ? chartAndTable : !expanded ? (
+        <>
+          <p className="mt-4 text-base font-medium" aria-live="polite">
+            {moveSentence(last3[0], relativeDayLabel(last3[0].key).toLowerCase())}.
+            {last3.length > 1 && <> In the last {last3.length} days: {last3Net === 0 ? "no net change" : `${last3Net > 0 ? "up" : "down"} ${inr(Math.abs(last3Net))}${last3Pct != null ? ` (${percent(Math.abs(last3Pct)).replace("+", "")})` : ""}`}.</>}
+          </p>
+          <ul className="mt-4 grid gap-3 sm:grid-cols-3">
+            {last3.map((m) => {
+              const bigFall = m.pct != null && m.pct <= BIG_FALL_PCT;
+              return (
+                <li key={m.key} className={cn("rounded-2xl border p-4", bigFall ? "border-out/50 bg-out/5" : "border-line bg-surface-2/50")}>
+                  <p className="text-sm font-semibold">{relativeDayLabel(m.key)}</p>
+                  <p className="text-xs text-ink-3">{dayLabel(m.key, { weekday: "short", day: "numeric", month: "short", year: "numeric" })}{m.gapDays && m.gapDays > 1 ? ` · over ${m.gapDays} days` : ""}</p>
+                  <p className="mt-2 text-2xl"><Signed value={m.change} pct={m.pct} /></p>
+                  <p className="num mt-1 text-sm text-ink-2">{valueLabel}: {inr(m.netWorth)}</p>
+                  {bigFall && <p className="mt-2 text-sm font-medium text-out">⚠ Bigger fall than usual</p>}
+                </li>
+              );
+            })}
+          </ul>
+          {daily.length > 3 && (
+            <button className="mt-3 min-h-11 text-sm font-medium text-peacock hover:underline" aria-expanded={expanded} onClick={() => setExpanded(true)}>
+              Show earlier days
+            </button>
+          )}
+        </>
       ) : (
         <>
-          <div className="mt-4 h-44">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={chart} margin={{ left: -8, right: 4, top: 8 }}>
-                <CartesianGrid vertical={false} stroke="var(--line)" />
-                <XAxis dataKey="key" tickLine={false} axisLine={false} minTickGap={20} tick={{ fill: "var(--ink-3)", fontSize: 11 }}
-                  tickFormatter={(k: string) => (view === "daily" ? dayLabel(k, { day: "numeric", month: "short" }) : monthName(k, { month: "short" }))} />
-                <YAxis tickFormatter={inrCompact} tickLine={false} axisLine={false} width={56} tick={{ fill: "var(--ink-3)", fontSize: 11 }} />
-                <ReferenceLine y={0} stroke="var(--line)" />
-                <Tooltip cursor={{ fill: "var(--surface-2)" }} contentStyle={{ borderRadius: 12, border: "1px solid var(--line)", background: "var(--surface)" }}
-                  labelFormatter={(k) => (view === "daily" ? dayLabel(String(k), { weekday: "short", day: "numeric", month: "short" }) : monthName(String(k), { month: "long", year: "numeric" }))}
-                  formatter={(v) => [(Number(v) >= 0 ? "+" : "−") + inr(Math.abs(Number(v))), "Change"]} />
-                <Bar dataKey="change" radius={[4, 4, 4, 4]} maxBarSize={28}>
-                  {chart.map((m) => <Cell key={m.key} fill={m.change >= 0 ? "var(--in)" : "var(--out)"} />)}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-
-          <div className="mt-4 overflow-hidden rounded-2xl border border-line">
-            <div className="grid grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)] gap-3 border-b border-line bg-surface-2 px-4 py-2 text-xs font-medium text-ink-3">
-              <span>{view === "daily" ? "Day" : "Month"}</span>
-              <span className="text-right">Change</span>
-              <span className="text-right">{view === "daily" ? valueLabel : `Month-end ${valueLabel.toLowerCase()}`}</span>
-            </div>
-            <ul className="divide-y divide-line">
-              {(view === "daily" ? rows.slice(0, shown) : rows).map((m) => (
-                <li key={m.key} className="grid grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)] items-center gap-3 px-4 py-2.5 text-sm">
-                  <span className="min-w-0">
-                    {view === "daily" ? dayLabel(m.key, { weekday: "short", day: "numeric", month: "short", year: "numeric" }) : monthName(m.key, { month: "long", year: "numeric" })}
-                    {view === "daily" && m.gapDays && m.gapDays > 1 && <span className="block text-[11px] text-ink-3">over {m.gapDays} days (no record in between)</span>}
-                    {view === "monthly" && m.current && <span className="block text-[11px] text-ink-3">so far</span>}
-                    {view === "monthly" && m.from && <span className="block text-[11px] text-ink-3">from {dayLabel(m.from, { day: "numeric", month: "short" })}</span>}
-                  </span>
-                  <span className="text-right"><Signed value={m.change} pct={m.pct} /></span>
-                  <span className="num text-right text-ink-2">{inr(m.netWorth)}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-          {view === "daily" && rows.length > shown && (
-            <button className="mt-3 text-sm font-medium text-peacock hover:underline" onClick={() => setShown((n) => n + 31)}>Show earlier days</button>
-          )}
+          {chartAndTable}
+          <button className="mt-3 min-h-11 text-sm font-medium text-peacock hover:underline" aria-expanded={expanded} onClick={() => setExpanded(false)}>
+            Show last 3 days
+          </button>
         </>
       )}
     </section>

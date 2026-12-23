@@ -48,3 +48,41 @@ describe("portfolioMoves", () => {
     expect(m.monthly[1]).toMatchObject({ key: "2026-10", change: 1000, from: "2026-10-30" });
   });
 });
+
+import { render, screen, fireEvent } from "@testing-library/react";
+import React from "react";
+import { NetWorthMoves, type Move } from "@/components/finance/networth-moves";
+
+describe("NetWorthMoves daily view", () => {
+  const move = (key: string, change: number, pct: number, netWorth: number): Move => ({ key, change, pct, netWorth, gapDays: 1 });
+  const daily = [
+    move("2026-12-23", -12340, -1.2, 1015000),
+    move("2026-12-22", -26000, -2.47, 1027340),
+    move("2026-12-21", 5000, 0.48, 1053340),
+    move("2026-12-20", 9000, 0.87, 1048340),
+    move("2026-12-19", 1000, 0.1, 1039340),
+  ];
+
+  it("shows only the last 3 days with a plain summary and big-fall note", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-23T10:00:00+05:30"));
+    render(React.createElement(NetWorthMoves, { daily, monthly: [], title: "How your investments changed", valueLabel: "Value" }));
+    expect(screen.getByText(/Down ₹12,340 \(1\.20%\) today/)).toBeInTheDocument();
+    expect(screen.getByText(/In the last 3 days: down ₹33,340/)).toBeInTheDocument();
+    expect(screen.getByText("Today")).toBeInTheDocument();
+    expect(screen.getByText("Yesterday")).toBeInTheDocument();
+    expect(screen.getByText(/Bigger fall than usual/)).toBeInTheDocument();
+    expect(screen.queryByText(/20 Dec, 2026/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Show earlier days" })).toBeInTheDocument();
+  });
+
+  it("expands to earlier days and collapses back", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-23T10:00:00+05:30"));
+    render(React.createElement(NetWorthMoves, { daily, monthly: [] }));
+    fireEvent.click(screen.getByRole("button", { name: "Show earlier days" }));
+    expect(screen.getByText(/20 Dec, 2026/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Show last 3 days" }));
+    expect(screen.queryByText(/20 Dec, 2026/)).not.toBeInTheDocument();
+  });
+});

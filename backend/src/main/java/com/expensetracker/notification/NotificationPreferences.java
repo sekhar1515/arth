@@ -32,6 +32,8 @@ public class NotificationPreferences {
     private boolean unusualSpending = true;
     @Column(name = "review_reminders", nullable = false)
     private boolean reviewReminders = true;
+    @Column(name = "investment_alerts", nullable = false)
+    private boolean investmentAlerts = true;
     @Column(name = "large_txn_threshold", nullable = false, precision = 19, scale = 2)
     private BigDecimal largeTxnThreshold = BigDecimal.valueOf(10000);
     @Column(name = "updated_at", nullable = false)
@@ -65,6 +67,8 @@ public class NotificationPreferences {
     public boolean isUnusualSpending() { return unusualSpending; }
     public void setUnusualSpending(boolean v) { unusualSpending = v; }
     public boolean isReviewReminders() { return reviewReminders; }
+    public boolean isInvestmentAlerts() { return investmentAlerts; }
+    public void setInvestmentAlerts(boolean v) { investmentAlerts = v; }
     public void setReviewReminders(boolean v) { reviewReminders = v; }
     public BigDecimal getLargeTxnThreshold() { return largeTxnThreshold; }
     public void setLargeTxnThreshold(BigDecimal v) { largeTxnThreshold = v; }

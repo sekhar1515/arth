@@ -34,16 +34,18 @@ public class AlertScheduler {
     private final RecurringService recurring;
     private final CreditCardService cards;
     private final NotificationService notifications;
+    private final InvestmentFallAlerts investmentFalls;
     private final NamedParameterJdbcTemplate jdbc;
     private final Clock clock;
 
     public AlertScheduler(UserRepository users, BudgetService budgets, RecurringService recurring, CreditCardService cards,
-                          NotificationService notifications, NamedParameterJdbcTemplate jdbc, Clock clock) {
+                          NotificationService notifications, InvestmentFallAlerts investmentFalls, NamedParameterJdbcTemplate jdbc, Clock clock) {
         this.users = users;
         this.budgets = budgets;
         this.recurring = recurring;
         this.cards = cards;
         this.notifications = notifications;
+        this.investmentFalls = investmentFalls;
         this.jdbc = jdbc;
         this.clock = clock;
     }
@@ -66,6 +68,7 @@ public class AlertScheduler {
         n += safe("cards", userId, () -> cards.remind(userId));
         n += safe("large transactions", userId, () -> largeTransactions(userId));
         n += safe("review", userId, () -> reviewReminder(userId));
+        n += safe("investment falls", userId, () -> investmentFalls.check(userId));
         return n;
     }
 
