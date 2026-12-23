@@ -46,7 +46,7 @@ Keep it private: it's the key to your data.
 3. Fill in the prompted values:
    - `DATABASE_URL`: the Neon string from step 1.
    - `PUBLIC_URL`: leave blank for now (fill in after step 3).
-   - `REGISTRATION_INVITE_CODE`: only if you choose invite mode.
+   - `REGISTRATION_INVITE_CODE`: **required** — `render.yaml` sets `REGISTRATION_MODE=invite`, so sign-up is invite-only and the API refuses to start without a code. Pick a long, unguessable one (e.g. `openssl rand -hex 12`) and share it privately, only with people you want on the server.
 4. **Apply**. The first build takes 5–10 minutes. When it says *Live*, open `https://arth-api.onrender.com/actuator/health` (your URL may differ). It should show `{"status":"UP"}`.
 
 The database tables are created automatically on first start.
@@ -57,7 +57,7 @@ The database tables are created automatically on first start.
 2. **Add New → Project** → import `arth`.
 3. **Root Directory**: `frontend`. The framework is detected as Next.js.
 4. **Environment Variables**: add `API_ORIGIN` = your Render URL, e.g. `https://arth-api.onrender.com` (no trailing slash).
-5. **Deploy**. You get `https://arth-xxxx.vercel.app`. Open it and create your account.
+5. **Deploy**. You get `https://arth-xxxx.vercel.app`. Open it and create **your** account first, using the invite code — the first account created is the app owner (the only one who can upload exchange price files), so register before inviting anyone else.
 6. Back in Render → arth-api → Environment, set `PUBLIC_URL` to that Vercel address.
 
 If you change `API_ORIGIN` later, redeploy on Vercel: it's read at build time.
@@ -104,7 +104,42 @@ Neon keeps a short restore window on the free plan; don't treat it as a backup. 
 - **Big imports:** a free API has a tiny CPU share. Import statements a few months at a time; a single file with thousands of rows can exceed Vercel's 120-second proxy limit. Re-importing a file is always safe: rows already there are skipped.
 - **Updating:** push to `main` and both Render and Vercel redeploy automatically.
 - **Outgrowing free:** move the API to Render's Starter plan (no sleep, more CPU), or the whole stack to one VPS with `docker-compose.prod.yml` (see `DEPLOY.md`).
-- **E-mail (needed for "Forgot password" and e-mail alerts):** use Brevo's HTTPS API, not SMTP: Render's free plan blocks mail ports, so SMTP will time out. On Render -> arth-api -> Environment set `BREVO_API_KEY` (brevo.com -> SMTP & API -> API keys), `MAIL_FROM` (a sender verified in Brevo under Senders, domains & IPs -> Senders), and `PUBLIC_URL` (your Vercel address from step 3, no trailing slash). Redeploy, then check Render's logs for `E-mail enabled via Brevo` and test with "Forgot password" on the login page. Without this, reset links appear only in Render's logs.
+- **E-mail (needed for "Forgot password" and e-mail alerts):** use Brevo's HTTPS API, not SMTP: Render's free plan blocks mail ports, so SMTP will time out. On Render -> arth-api -> Environment set `BREVO_API_KEY` (brevo.com -> SMTP & API -> API keys), `MAIL_FROM` (a sender verified in Brevo under Senders, domains & IPs -> Senders), and `PUBLIC_URL` (your Vercel address from step 3, no trailing slash). Redeploy, then check Render's logs for `E-mail enabled via Brevo` and test with "Forgot password" on the login page. Without this, "Forgot password" cannot send anything — reset links are never written to Render's logs, so e-mail setup is required, not optional, if anyone might forget a password.
+
+## Rollout checklist (before inviting anyone)
+
+`render.yaml` sets `REGISTRATION_MODE=invite`, `DEMO_ENABLED=false` and `API_DOCS_ENABLED=false`, but a
+Blueprint update does not always overwrite environment variables that already exist on the service — so
+verify the **actual values** in Render → arth-api → Environment, not just the file. (The backend's own
+default registration mode is `open`, for local development and tests; production must set `invite`
+explicitly, which `render.yaml` does.)
+
+- [ ] **Invite-only sign-up:** `REGISTRATION_MODE=invite` and a long, private `REGISTRATION_INVITE_CODE`
+      are set on Render. Open `/register` in a private window: it asks for an invite code, and a wrong
+      code is rejected. Rotate the code (change it on Render and redeploy) if it ever leaks; existing
+      accounts are unaffected.
+- [ ] **You registered first:** your account is the earliest one, making you the app owner.
+- [ ] **Demo off:** `DEMO_ENABLED=false`; the login page shows no demo-account button.
+- [ ] **API docs off:** `API_DOCS_ENABLED=false`; `https://your-api.onrender.com/swagger-ui.html` and
+      `/v3/api-docs` return 404.
+- [ ] **`PUBLIC_URL` is the exact origin** users open Arth at — `https://arth-xxxx.vercel.app` (or your
+      custom domain), with no path and no trailing slash. E-mail links are built from it.
+- [ ] **Brevo sender verified:** `MAIL_FROM` is a sender verified in Brevo (Senders, domains & IPs →
+      Senders), `BREVO_API_KEY` is set, Render's logs say `E-mail enabled via Brevo`, and a real
+      "Forgot password" e-mail arrives (check spam) with a link on the correct domain. Reset links are
+      never written to logs, so without working e-mail there is no password recovery.
+- [ ] **Privacy/terms reachable:** `/privacy` and `/terms` open while logged out, and are linked from
+      the login and register pages.
+- [ ] **Backups scheduled:** Neon's free restore window is not a backup. Put a monthly reminder to run
+      `pg_dump "$NEON_URL" -Fc -f arth-$(date +%F).dump` (keep the Neon connection string in an
+      environment variable or password manager, not in shell history or the repo), and store the dump
+      somewhere off the machine that made it, encrypted. A Settings → Your data JSON export is a useful
+      second copy, but it is not a full database restore.
+- [ ] **Restore tested:** once after setup, and then every few months, restore the latest dump into a
+      throwaway database — never over production — and check it worked, e.g.
+      `createdb arth_restore_test && pg_restore --no-owner --no-acl -d arth_restore_test arth-YYYY-MM-DD.dump`,
+      then confirm the tables and a few row counts look right and drop the test database. An untested
+      backup is a hope, not a backup.
 
 ## Troubleshooting
 

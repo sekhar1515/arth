@@ -17,6 +17,18 @@ export function DataPanel({ demo }: { demo: boolean }) {
   const deleted = useQuery({ queryKey: ["deleted-imports"], queryFn: () => api.get<{ count: number }>("/privacy/deleted-imports") });
   const { confirm, dialog } = useConfirm();
   const [deleting, setDeleting] = useState(false);
+  const [downloading, setDownloading] = useState<string | null>(null);
+  async function download(path: string, name: string, label: string) {
+    setDownloading(label);
+    try {
+      await api.download(path, undefined, name);
+      toast.success(`${label} downloaded`);
+    } catch (e) {
+      toast.error(e instanceof ApiError ? e.message : `Couldn't download ${label}. Try again.`);
+    } finally {
+      setDownloading(null);
+    }
+  }
   const n = deleted.data?.count ?? 0;
 
   async function forget() {
@@ -43,8 +55,8 @@ export function DataPanel({ demo }: { demo: boolean }) {
             <p className="font-semibold">Download everything</p>
             <p className="text-[13px] text-ink-2">Accounts, transactions, categories, rules, budgets, investments and settings as one JSON file. Your password is never included.</p>
           </div>
-          <Button asChild variant="outline" size="sm"><a href="/api/privacy/export" download><Download /> JSON</a></Button>
-          <Button asChild variant="outline" size="sm"><a href="/api/transactions/export.csv"><Download /> Transactions CSV</a></Button>
+          <Button variant="outline" size="sm" disabled={downloading !== null} onClick={() => download("/privacy/export", "arth-export.json", "JSON export")}><Download /> {downloading === "JSON export" ? "Preparing…" : "JSON"}</Button>
+          <Button variant="outline" size="sm" disabled={downloading !== null} onClick={() => download("/transactions/export.csv", "arth-transactions.csv", "Transactions CSV")}><Download /> {downloading === "Transactions CSV" ? "Preparing…" : "Transactions CSV"}</Button>
         </div>
         <div className="flex flex-wrap items-center gap-3 border-t border-line pt-5">
           <div className="min-w-0 flex-1">

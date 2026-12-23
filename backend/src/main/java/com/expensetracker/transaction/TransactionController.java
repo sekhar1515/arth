@@ -122,9 +122,15 @@ public class TransactionController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
             @RequestParam(required = false) UUID accountId,
-            @RequestParam(required = false) UUID categoryId) {
-        var filter = new TransactionDtos.TransactionFilter(from, to, accountId, categoryId, null, null, null, null,
-                null, null, null, null, null, null, null, null);
+            @RequestParam(required = false) UUID categoryId,
+            @RequestParam(required = false) UUID merchantId,
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) Direction direction,
+            @RequestParam(required = false) CategorisationStatus categorisationStatus,
+            @RequestParam(required = false) PaymentMethod paymentMethod,
+            @RequestParam(required = false) String provider) {
+        var filter = new TransactionDtos.TransactionFilter(from, to, accountId, categoryId, merchantId, q, null, null,
+                direction, null, categorisationStatus, paymentMethod, provider, null, null, null);
         byte[] body = service.exportCsv(CurrentUser.id(), filter).getBytes(StandardCharsets.UTF_8);
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"arth-transactions.csv\"")

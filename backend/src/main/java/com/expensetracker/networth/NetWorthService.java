@@ -37,8 +37,9 @@ public class NetWorthService {
                        LocalDate dayChangeOn, BigDecimal xirr, boolean xirrEstimated, LocalDate investingSince) {
     }
 
+    /** {@code xirrCount}: holdings behind the group XIRR (0 when there is none); {@code xirrEstimated}: any of them estimated. */
     public record Group(String key, String label, BigDecimal value, BigDecimal invested, BigDecimal gain, BigDecimal gainPct, List<Item> items,
-                        BigDecimal dayChange, BigDecimal dayChangePct, BigDecimal xirr, int xirrCount) {
+                        BigDecimal dayChange, BigDecimal dayChangePct, BigDecimal xirr, int xirrCount, boolean xirrEstimated) {
     }
 
     private record DayMove(BigDecimal change, BigDecimal base, LocalDate on) {
@@ -54,7 +55,8 @@ public class NetWorthService {
                           BigDecimal holdingsValue, BigDecimal holdingsGain, BigDecimal holdingsGainPct, List<Group> assetGroups,
                           List<Group> liabilityGroups, List<AllocationSlice> allocation, Change change30d, Change changeYtd,
                           int estimatedCount, String pricesNote, BigDecimal holdingsDayChange, BigDecimal holdingsDayChangePct,
-                          Change sincePrevious, Change sinceStart, BigDecimal holdingsXirr, int holdingsXirrCount, int holdingsCount) {
+                          Change sincePrevious, Change sinceStart, BigDecimal holdingsXirr, int holdingsXirrCount,
+                          boolean holdingsXirrEstimated, int holdingsCount) {
     }
 
     public record Point(LocalDate date, BigDecimal assets, BigDecimal liabilities, BigDecimal netWorth) {
@@ -136,10 +138,17 @@ public class NetWorthService {
         }
         Map<UUID, XirrService.HoldingFlows> flows = xirr.flows(mine, values, today);
         List<Xirr.Flow> allFlows = new ArrayList<>();
+        int xirrHoldings = 0;
+        boolean xirrEstimated = false;
         for (Holding h : mine) {
             HoldingService.HoldingDto d = dtos.get(h.getId());
             XirrService.HoldingFlows hf = flows.get(h.getId());
-            if (hf != null) allFlows.addAll(hf.flows());
+            if (hf != null) {
+                allFlows.addAll(hf.flows());
+                xirrHoldings++;
+                xirrEstimated |= hf.estimated();
+            }
+            BigDecimal itemXirr = hf == null ? null : Xirr.percent(hf.flows());
             DayMove move = dayMove(h, schemes, closes);
             BigDecimal movePct = move == null || move.base().signum() == 0 ? null : move.change().multiply(BigDecimal.valueOf(100)).divide(move.base(), 2, RoundingMode.HALF_UP);
             if (move != null) {
@@ -149,7 +158,7 @@ public class NetWorthService {
             byClass.computeIfAbsent(groupOf(h.getAssetClass()), k -> new ArrayList<>()).add(new Item("HOLDING", h.getId(), h.getName(), detail(d), d.value(),
                     d.investedAmount(), d.gain(), d.gainPct(), sourceLabel(d), d.estimated(), d.priceAsOf() == null ? null : d.priceAsOf().toString(),
                     move == null ? null : move.change(), movePct, move == null ? null : move.on(),
-                    hf == null ? null : Xirr.percent(hf.flows()), hf != null && hf.estimated(), h.getStartDate()));
+                    itemXirr, itemXirr != null && hf.estimated(), h.getStartDate()));
             holdingsValue = holdingsValue.add(d.value());
             if (d.investedAmount() != null) {
                 invested = invested.add(d.investedAmount());
@@ -195,6 +204,8 @@ public class NetWorthService {
         String stockNote = stockPrices.lastRefresh().map(r -> r.ok() ? "stock, ETF and SGB closing prices from NSE/BSE" + (r.priceDate() == null ? "" : " as of " + r.priceDate())
                 : "last stock price refresh failed").orElse("stock prices refresh every trading evening from NSE/BSE");
         String pricesNote = fundNote + "; " + stockNote;
+        // count/estimated describe the holdings behind the figure, so both are empty when there is no figure
+        BigDecimal holdingsXirr = Xirr.percent(mergeTodayValues(allFlows, today));
 
         return new Summary(net, assets, owed, invested.setScale(2, RoundingMode.HALF_UP), holdingsValue.setScale(2, RoundingMode.HALF_UP), gain, gainPct,
                 assetGroups, liabilityGroups, allocation,
@@ -203,7 +214,7 @@ public class NetWorthService {
                 estimated, pricesNote, dayChange == null ? null : dayChange.setScale(2, RoundingMode.HALF_UP),
                 dayChange == null || dayBase.signum() == 0 ? null : dayChange.multiply(BigDecimal.valueOf(100)).divide(dayBase, 2, RoundingMode.HALF_UP),
                 withAccounts ? change(userId, today.minusDays(1), net) : null, withAccounts ? sinceStart(userId, today, net) : null,
-                Xirr.percent(mergeTodayValues(allFlows, today)), flows.size(), mine.size());
+                holdingsXirr, holdingsXirr == null ? 0 : xirrHoldings, holdingsXirr != null && xirrEstimated, mine.size());
     }
 
     /**
@@ -226,14 +237,17 @@ public class NetWorthService {
     private static Group withXirr(Group g, Map<UUID, XirrService.HoldingFlows> flows) {
         List<Xirr.Flow> merged = new ArrayList<>();
         int count = 0;
+        boolean estimated = false;
         for (Item i : g.items()) {
             XirrService.HoldingFlows hf = flows.get(i.id());
             if (hf == null) continue;
             merged.addAll(hf.flows());
             count++;
+            estimated |= hf.estimated();
         }
+        BigDecimal xirr = count == 0 ? null : Xirr.percent(mergeTodayValues(merged, LocalDate.MAX));
         return new Group(g.key(), g.label(), g.value(), g.invested(), g.gain(), g.gainPct(), g.items(), g.dayChange(), g.dayChangePct(),
-                count == 0 ? null : Xirr.percent(mergeTodayValues(merged, LocalDate.MAX)), count);
+                xirr, xirr == null ? 0 : count, xirr != null && estimated);
     }
 
     /** Fewer, larger flows: today's values of all holdings as one positive flow (same result, quicker to solve). */
@@ -358,7 +372,7 @@ public class NetWorthService {
         // previous value of the holdings that moved: value now minus the move
         BigDecimal before = moved.stream().map(i -> i.value().subtract(i.dayChange())).reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal dayPct = day == null || before.signum() <= 0 ? null : day.multiply(BigDecimal.valueOf(100)).divide(before, 2, RoundingMode.HALF_UP);
-        return new Group(key, label, value, invested, gain, pct, items, day, dayPct, null, 0);
+        return new Group(key, label, value, invested, gain, pct, items, day, dayPct, null, 0, false);
     }
 
     private static String label(AccountType t) {

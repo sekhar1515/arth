@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { Bar, BarChart, CartesianGrid, Cell, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { formatDate, inr, inrCompact, isoDay } from "@/lib/format";
+import { formatDate, inr, inrCompact, isoDay, percent } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { NetWorthPoint } from "@/types/api";
 
@@ -114,7 +114,7 @@ export function Signed({ value, pct, className }: { value: number; pct?: number 
   return (
     <span className={cn("num font-semibold", value === 0 ? "text-ink-2" : up ? "text-in" : "text-out", className)}>
       {value === 0 ? "" : up ? "+" : "−"}{inr(Math.abs(value))}
-      {pct != null && <span className="ml-1 text-[0.85em] font-medium">({up ? "+" : ""}{pct}%)</span>}
+      {pct != null && <span className="ml-1 text-[0.85em] font-medium">({percent(pct)})</span>}
     </span>
   );
 }

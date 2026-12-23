@@ -22,8 +22,9 @@ import java.util.UUID;
  *   <li>every SIP or contribution Arth applied, on its date;</li>
  *   <li>today's value.</li>
  * </ul>
- * When you've entered purchases yourself, those (plus SIPs) are used instead, which is exact. FDs use their deposit date.
- * Holdings without a start date or purchases get no XIRR (it would be a guess).
+ * Purchases you entered yourself are exact, but only trusted as the whole story when they (plus tracked SIPs) cover
+ * at least 98% of the amount put in; otherwise the uncovered rest is added as an estimated flow, so one small manual
+ * purchase never makes the rest of the money vanish. Holdings without a start date or purchases get no XIRR.
  */
 @Component
 public class XirrService {
@@ -31,8 +32,15 @@ public class XirrService {
     public record HoldingFlows(List<Xirr.Flow> flows, boolean estimated) {
     }
 
-    private record Installment(UUID holdingId, LocalDate date, BigDecimal amount, boolean sip) {
+    /** One recorded purchase/sale. {@code sip} lots are instalments Arth applied; the rest you entered yourself. */
+    record Lot(LocalDate date, BigDecimal amount, boolean buy, boolean sip) {
+        BigDecimal signed() {
+            return buy ? amount.negate() : amount;
+        }
     }
+
+    private static final BigDecimal COVERAGE = new BigDecimal("0.98");
+    private static final BigDecimal DUPLICATE_TOLERANCE = BigDecimal.ONE;
 
     private final NamedParameterJdbcTemplate jdbc;
 
@@ -44,62 +52,113 @@ public class XirrService {
     public Map<UUID, HoldingFlows> flows(List<Holding> holdings, Map<UUID, BigDecimal> values, LocalDate today) {
         Map<UUID, HoldingFlows> out = new HashMap<>();
         if (holdings.isEmpty()) return out;
-        Map<UUID, List<Installment>> byHolding = new HashMap<>();
-        Map<UUID, List<Xirr.Flow>> manual = new HashMap<>();
+        List<UUID> ids = holdings.stream().map(Holding::getId).toList();
+        Map<UUID, List<Lot>> lots = new HashMap<>();
         jdbc.query("""
                 SELECT holding_id, trade_date, amount, kind, source FROM holding_lots WHERE holding_id IN (:ids) ORDER BY trade_date
-                """, new MapSqlParameterSource("ids", holdings.stream().map(Holding::getId).toList()), rs -> {
-            UUID hid = rs.getObject(1, UUID.class);
-            LocalDate d = rs.getObject(2, LocalDate.class);
-            BigDecimal amount = rs.getBigDecimal(3);
-            boolean buy = "BUY".equals(rs.getString(4));
-            if ("SIP".equals(rs.getString(5))) byHolding.computeIfAbsent(hid, k -> new ArrayList<>()).add(new Installment(hid, d, amount, true));
-            // the full history (manual purchases and SIPs), used when you've entered purchases yourself
-            manual.computeIfAbsent(hid, k -> new ArrayList<>()).add(new Xirr.Flow(d, buy ? amount.negate() : amount));
+                """, new MapSqlParameterSource("ids", ids), rs -> {
+            lots.computeIfAbsent(rs.getObject(1, UUID.class), k -> new ArrayList<>())
+                    .add(new Lot(rs.getObject(2, LocalDate.class), rs.getBigDecimal(3),
+                            "BUY".equals(rs.getString(4)), "SIP".equals(rs.getString(5))));
         });
-        java.util.Set<UUID> hasManual = new java.util.HashSet<>();
-        jdbc.query("SELECT DISTINCT holding_id FROM holding_lots WHERE source = 'MANUAL' AND holding_id IN (:ids)",
-                new MapSqlParameterSource("ids", holdings.stream().map(Holding::getId).toList()), rs -> {
-                    hasManual.add(rs.getObject(1, UUID.class));
-                });
         Map<UUID, Boolean> hasSip = new HashMap<>();
         jdbc.query("SELECT holding_id FROM investment_plans WHERE kind = 'SIP' AND holding_id IN (:ids)",
-                new MapSqlParameterSource("ids", holdings.stream().map(Holding::getId).toList()), rs -> {
+                new MapSqlParameterSource("ids", ids), rs -> {
                     hasSip.put(rs.getObject(1, UUID.class), true);
                 });
         for (Holding h : holdings) {
-            BigDecimal value = values.get(h.getId());
-            if (hasManual.contains(h.getId()) && value != null && value.signum() > 0) {
-                // exact: every purchase/sale on its own date, then today's value
-                List<Xirr.Flow> exact = new ArrayList<>(manual.get(h.getId()));
-                exact.add(new Xirr.Flow(today, value));
-                out.put(h.getId(), new HoldingFlows(exact, false));
-                continue;
-            }
-            if (value == null || value.signum() <= 0 || h.getInvestedAmount() == null || h.getStartDate() == null) continue;
-            if (h.getStartDate().isAfter(today)) continue;
-            List<Installment> tracked = byHolding.getOrDefault(h.getId(), List.of());
-            List<Xirr.Flow> flows = new ArrayList<>();
-            boolean estimated = false;
-            BigDecimal trackedTotal = tracked.stream().map(Installment::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
-            BigDecimal before = h.getInvestedAmount().subtract(trackedTotal);
-            if (before.signum() > 0) {
-                LocalDate firstTracked = tracked.isEmpty() ? null : tracked.get(0).date();
-                LocalDate spreadUntil = firstTracked != null ? firstTracked.minusMonths(1) : today;
-                long months = ChronoUnit.MONTHS.between(h.getStartDate(), spreadUntil) + 1;
-                if (Boolean.TRUE.equals(hasSip.get(h.getId())) && months > 1) {
-                    // SIP money went in month by month: spread what came before tracking evenly
-                    BigDecimal each = before.divide(BigDecimal.valueOf(months), 2, RoundingMode.HALF_UP);
-                    for (long m = 0; m < months; m++) flows.add(new Xirr.Flow(h.getStartDate().plusMonths(m), each.negate()));
-                    estimated = true;
-                } else {
-                    flows.add(new Xirr.Flow(h.getStartDate(), before.negate()));
-                }
-            }
-            for (Installment in : tracked) flows.add(new Xirr.Flow(in.date(), in.amount().negate()));
-            flows.add(new Xirr.Flow(today, value));
-            out.put(h.getId(), new HoldingFlows(flows, estimated));
+            HoldingFlows hf = buildFlows(h.getInvestedAmount(), h.getStartDate(), Boolean.TRUE.equals(hasSip.get(h.getId())),
+                    lots.getOrDefault(h.getId(), List.of()), values.get(h.getId()), today);
+            if (hf != null) out.put(h.getId(), hf);
         }
         return out;
+    }
+
+    /**
+     * One holding's flows, or null when XIRR can't be worked out (no value today, or nothing dated to go on).
+     * Pure, so the coverage/dedupe rules are unit-testable without a database.
+     */
+    static HoldingFlows buildFlows(BigDecimal investedAmount, LocalDate startDate, boolean hasSipPlan,
+                                   List<Lot> lots, BigDecimal value, LocalDate today) {
+        if (value == null || value.signum() <= 0) return null;
+        List<Lot> recorded = dedupe(lots);
+        List<Lot> manual = recorded.stream().filter(l -> !l.sip()).toList();
+        List<Lot> sip = recorded.stream().filter(Lot::sip).toList();
+        BigDecimal sipTotal = net(sip);
+        List<Xirr.Flow> flows = new ArrayList<>();
+        boolean estimated = false;
+
+        if (!manual.isEmpty()) {
+            BigDecimal covered = net(recorded); // manual purchases plus tracked SIPs, net of sales
+            boolean exact = investedAmount == null || investedAmount.signum() <= 0
+                    || covered.compareTo(investedAmount.multiply(COVERAGE)) >= 0;
+            if (!exact) {
+                // only part of the history was entered: the rest still went in, on/around the start date
+                LocalDate since = startDate != null && !startDate.isAfter(today) ? startDate
+                        : recorded.stream().map(Lot::date).min(LocalDate::compareTo).orElse(today);
+                addBeforeTracking(flows, since, investedAmount.subtract(covered), firstDate(sip), hasSipPlan || !sip.isEmpty(), today);
+                estimated = true;
+            }
+            recorded.forEach(l -> flows.add(new Xirr.Flow(l.date(), l.signed())));
+        } else {
+            if (investedAmount == null || startDate == null || startDate.isAfter(today)) return null;
+            BigDecimal before = investedAmount.subtract(sipTotal);
+            if (before.signum() > 0) {
+                estimated = addBeforeTracking(flows, startDate, before, firstDate(sip), hasSipPlan, today);
+            } else if (before.signum() < 0) {
+                estimated = true; // tracked SIPs already exceed the amount put in on record: one of them is stale
+            }
+            sip.forEach(l -> flows.add(new Xirr.Flow(l.date(), l.signed())));
+        }
+        flows.add(new Xirr.Flow(today, value));
+        return new HoldingFlows(flows, estimated);
+    }
+
+    /**
+     * A manual purchase that matches a SIP instalment Arth already shows (same date, amount within ₹1) is the same
+     * money entered twice; the SIP entry wins. Each instalment absorbs at most one manual copy.
+     */
+    private static List<Lot> dedupe(List<Lot> lots) {
+        List<Lot> sipBuys = new ArrayList<>(lots.stream().filter(l -> l.sip() && l.buy()).toList());
+        List<Lot> out = new ArrayList<>();
+        for (Lot l : lots) {
+            if (!l.sip() && l.buy()) {
+                Lot match = sipBuys.stream()
+                        .filter(s -> s.date().equals(l.date()) && s.amount().subtract(l.amount()).abs().compareTo(DUPLICATE_TOLERANCE) <= 0)
+                        .findFirst().orElse(null);
+                if (match != null) {
+                    sipBuys.remove(match);
+                    continue;
+                }
+            }
+            out.add(l);
+        }
+        return out;
+    }
+
+    private static BigDecimal net(List<Lot> lots) {
+        return lots.stream().map(l -> l.buy() ? l.amount() : l.amount().negate()).reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    private static LocalDate firstDate(List<Lot> lots) {
+        return lots.stream().map(Lot::date).min(LocalDate::compareTo).orElse(null);
+    }
+
+    /**
+     * Money put in before tracking, as one flow on the start date — or, for a SIP holding, spread monthly up to the
+     * month before the first tracked instalment, since that is how it went in. Returns true when it was spread
+     * (an estimate); a single flow on the date you gave is taken at face value.
+     */
+    private static boolean addBeforeTracking(List<Xirr.Flow> flows, LocalDate start, BigDecimal amount,
+                                             LocalDate firstTracked, boolean sip, LocalDate today) {
+        LocalDate spreadUntil = firstTracked != null ? firstTracked.minusMonths(1) : today;
+        long months = ChronoUnit.MONTHS.between(start, spreadUntil) + 1;
+        if (sip && months > 1) {
+            BigDecimal each = amount.divide(BigDecimal.valueOf(months), 2, RoundingMode.HALF_UP);
+            for (long m = 0; m < months; m++) flows.add(new Xirr.Flow(start.plusMonths(m), each.negate()));
+            return true;
+        }
+        flows.add(new Xirr.Flow(start, amount.negate()));
+        return false;
     }
 }

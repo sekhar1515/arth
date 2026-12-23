@@ -1,4 +1,4 @@
-import { initials, inr, merchantName, signed } from "@/lib/format";
+import { initials, inr, merchantName, percent, signed } from "@/lib/format";
 import { presetRange } from "@/components/finance/date-range";
 import { txn } from "./fixtures";
 
@@ -14,6 +14,14 @@ describe("money formatting", () => {
     expect(signed(450, "DEBIT")).toBe("−₹450");
     expect(signed(85000, "CREDIT")).toBe("+₹85,000");
     expect(signed(12.5, "DEBIT")).toBe("−₹12.50");
+  });
+
+  it("formats percents to two decimals with a + sign on positives", () => {
+    expect(percent(12.3)).toBe("+12.30%");
+    expect(percent(-3.456)).toBe("-3.46%");
+    expect(percent(0)).toBe("0.00%");
+    expect(percent(-0.001)).toBe("0.00%");
+    expect(percent(null)).toBe("—");
   });
 
   it("names merchants, transfers and unknowns", () => {

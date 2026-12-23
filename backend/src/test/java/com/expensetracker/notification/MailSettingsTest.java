@@ -18,6 +18,14 @@ class MailSettingsTest {
     }
 
     @Test
+    void stripsPagePathFromPublicUrlSoResetLinksStayValid() {
+        MailSettings s = MailSettings.of("me@gmail.com", "Arth",
+                "https://arth-sekhar.vercel.app/login", null, "key", "url");
+        assertEquals("https://arth-sekhar.vercel.app", s.appUrl());
+        assertTrue(s.missingConfig(false).isEmpty());
+    }
+
+    @Test
     void brevoWinsOverSmtpAndMissingSettingsAreNamed() {
         MailSettings both = MailSettings.of("me@gmail.com", "Arth", "https://arth.example", "smtp.example", "key", "url");
         assertEquals(MailSettings.Provider.BREVO, both.provider(true));

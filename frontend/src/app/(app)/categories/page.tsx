@@ -31,7 +31,7 @@ export default function CategoriesPage() {
   const flat = (cats.data ?? []).flatMap((c) => [c, ...c.children]);
   const groups = [...new Set(tree.map((c) => c.group ?? "Custom"))];
 
-  async function run(fn: () => Promise<unknown>, ok: string) {
+  async function run(fn: () => Promise<unknown>, ok: string): Promise<boolean> {
     try {
       await fn();
       await qc.invalidateQueries({ queryKey: ["categories"] });
@@ -42,8 +42,10 @@ export default function CategoriesPage() {
       qc.invalidateQueries({ queryKey: ["review-count"] });
       qc.invalidateQueries({ queryKey: ["budgets"] });
       toast.success(ok);
+      return true;
     } catch (e) {
       toast.error(e instanceof ApiError ? e.message : "Couldn't save");
+      return false;
     }
   }
 
@@ -132,10 +134,11 @@ function CatActions({ c, onMerge, onDelete, run }: { c: Category; onMerge: () =>
   );
 }
 
-function EditDialog({ c, onClose, run, onDelete }: { c: Category; onClose: () => void; run: (fn: () => Promise<unknown>, ok: string) => Promise<void> | void; onDelete: () => void }) {
+function EditDialog({ c, onClose, run, onDelete }: { c: Category; onClose: () => void; run: (fn: () => Promise<unknown>, ok: string) => Promise<boolean>; onDelete: () => void }) {
   const [name, setName] = useState(c.name);
   const [color, setColor] = useState(c.color ?? "#64748B");
   const [investment, setInvestment] = useState(c.investment);
+  const [busy, setBusy] = useState(false);
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent title={`Edit ${c.path}`}>
@@ -149,7 +152,12 @@ function EditDialog({ c, onClose, run, onDelete }: { c: Category; onClose: () =>
                 <span className="block text-[13px] text-ink-2">Counted as savings on the dashboard (like SIPs, PPF, FD deposits).</span></span>
             </label>
           )}
-          <Button className="w-full" onClick={async () => { await run(() => api.put(`/categories/${c.id}`, { name, color, investment }), "Category saved"); onClose(); }}>Save changes</Button>
+          <Button className="w-full" disabled={busy || !name.trim()} onClick={async () => {
+            setBusy(true);
+            const ok = await run(() => api.put(`/categories/${c.id}`, { name: name.trim(), color, investment }), "Category saved");
+            setBusy(false);
+            if (ok) onClose();
+          }}>{busy ? "Saving…" : "Save changes"}</Button>
           <Button variant="ghost" className="w-full text-out hover:bg-out-soft hover:text-out" onClick={onDelete}><Trash2 /> Delete this category</Button>
         </div>
       </DialogContent>
@@ -157,8 +165,9 @@ function EditDialog({ c, onClose, run, onDelete }: { c: Category; onClose: () =>
   );
 }
 
-function MergeDialog({ c, all, onClose, run }: { c: Category; all: Category[]; onClose: () => void; run: (fn: () => Promise<unknown>, ok: string) => Promise<void> | void }) {
+function MergeDialog({ c, all, onClose, run }: { c: Category; all: Category[]; onClose: () => void; run: (fn: () => Promise<unknown>, ok: string) => Promise<boolean> }) {
   const [target, setTarget] = useState("");
+  const [busy, setBusy] = useState(false);
   const options = all.filter((x) => x.id !== c.id && x.kind === c.kind && !x.archived && x.parentId !== c.id);
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
@@ -169,16 +178,22 @@ function MergeDialog({ c, all, onClose, run }: { c: Category; all: Category[]; o
             {options.map((o) => <option key={o.id} value={o.id}>{o.path}</option>)}
           </Select>
         </Field>
-        <Button className="mt-5 w-full" disabled={!target} onClick={async () => { await run(() => api.post(`/categories/${c.id}/merge-into/${target}`), "Categories merged"); onClose(); }}>
-          Merge categories
+        <Button className="mt-5 w-full" disabled={!target || busy} onClick={async () => {
+          setBusy(true);
+          const ok = await run(() => api.post(`/categories/${c.id}/merge-into/${target}`), "Categories merged");
+          setBusy(false);
+          if (ok) onClose();
+        }}>
+          {busy ? "Merging…" : "Merge categories"}
         </Button>
       </DialogContent>
     </Dialog>
   );
 }
 
-function DeleteCategoryDialog({ c, all, onClose, run }: { c: Category; all: Category[]; onClose: () => void; run: (fn: () => Promise<unknown>, ok: string) => Promise<void> | void }) {
+function DeleteCategoryDialog({ c, all, onClose, run }: { c: Category; all: Category[]; onClose: () => void; run: (fn: () => Promise<unknown>, ok: string) => Promise<boolean> }) {
   const [mode, setMode] = useState<"review" | "move">("review");
+  const [busy, setBusy] = useState(false);
   const [target, setTarget] = useState("");
   const inside = new Set([c.id, ...c.children.map((ch) => ch.id)]);
   const options = all.filter((x) => !inside.has(x.id) && x.kind === c.kind && !x.archived);
@@ -206,9 +221,14 @@ function DeleteCategoryDialog({ c, all, onClose, run }: { c: Category; all: Cate
         </fieldset>
         <div className="mt-6 flex justify-end gap-2">
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button variant="danger" disabled={mode === "move" && !target}
-            onClick={async () => { await run(() => api.del(`/categories/${c.id}${mode === "move" ? `?moveTo=${target}` : ""}`), "Category deleted"); onClose(); }}>
-            Delete category
+          <Button variant="danger" disabled={busy || (mode === "move" && !target)}
+            onClick={async () => {
+              setBusy(true);
+              const ok = await run(() => api.del(`/categories/${c.id}${mode === "move" ? `?moveTo=${target}` : ""}`), "Category deleted");
+              setBusy(false);
+              if (ok) onClose();
+            }}>
+            {busy ? "Deleting…" : "Delete category"}
           </Button>
         </div>
       </DialogContent>

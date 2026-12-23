@@ -5,7 +5,7 @@ import Link from "next/link";
 import { SourceBadge } from "@/components/finance/networth-dialogs";
 import { Button } from "@/components/ui/button";
 import { Menu, MenuItem } from "@/components/ui/menu";
-import { inr } from "@/lib/format";
+import { inr, percent } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { AllocationBucket, NetWorthGroup, NetWorthItem } from "@/types/api";
 
@@ -19,7 +19,7 @@ export function Gain({ value, pct, className }: { value: number | null; pct: num
   return (
     <span className={cn("num inline-flex items-center gap-1 text-xs font-semibold", up ? "text-in" : "text-out", className)}>
       {up ? <TrendingUp className="size-3" /> : <TrendingDown className="size-3" />}
-      {up ? "+" : "−"}{inr(Math.abs(value))}{pct !== null && ` (${up ? "+" : ""}${pct}%)`}
+      {up ? "+" : "−"}{inr(Math.abs(value))}{pct !== null && ` (${percent(pct)})`}
     </span>
   );
 }
@@ -32,7 +32,7 @@ export function DayChange({ value, pct, on, className }: { value: number | null;
     <span className={cn("num inline-flex items-center gap-1 text-[11px] font-medium", up ? "text-in" : "text-out", className)}
       title={on ? `Change on ${new Date(on + "T12:00:00+05:30").toLocaleDateString("en-IN", { day: "numeric", month: "short" })} vs the previous NAV/close` : undefined}>
       <span className="rounded bg-surface-2 px-1 text-[10px] font-semibold text-ink-3">1D</span>
-      {up ? "+" : "−"}{inr(Math.abs(value))}{pct != null && ` (${up ? "+" : ""}${pct}%)`}
+      {up ? "+" : "−"}{inr(Math.abs(value))}{pct != null && ` (${percent(pct)})`}
     </span>
   );
 }
@@ -44,7 +44,7 @@ export function XirrBadge({ value, estimated, className }: { value: number | nul
   return (
     <span className={cn("num inline-flex items-center gap-1 text-[11px] font-semibold", value >= 0 ? "text-in" : "text-out", className)}
       title="XIRR: yearly return, counting when the money went in">
-      <span className="rounded bg-surface-2 px-1 text-[10px] font-semibold text-ink-3">XIRR</span>{value}%{estimated ? <span className="font-normal text-ink-3"> est.</span> : null}
+      <span className="rounded bg-surface-2 px-1 text-[10px] font-semibold text-ink-3">XIRR</span>{percent(value)}{estimated ? <span className="font-normal text-ink-3"> est.</span> : null}
     </span>
   );
 }
@@ -65,7 +65,12 @@ export function GroupCard({ g, negative, onAction, fetchable, planLabel, manageH
           <span className={cn("num font-semibold", negative && "text-out")}>{inr(g.value)}</span>
           {g.gain !== null && <Gain value={g.gain} pct={g.gainPct} className="ml-2" />}
           {g.dayChange != null && <DayChange value={g.dayChange} className="ml-2" />}
-          {g.xirr != null && <XirrBadge value={g.xirr} className="ml-2" />}
+          {g.xirr != null && (
+            <span className="ml-2 inline-flex items-baseline gap-1">
+              <XirrBadge value={g.xirr} estimated={g.xirrEstimated} />
+              {g.xirrCount < g.items.length && <span className="text-[11px] text-ink-3">{g.xirrCount} of {g.items.length}</span>}
+            </span>
+          )}
         </div>
       </header>
       <ul className="divide-y divide-line">

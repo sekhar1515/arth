@@ -1,4 +1,6 @@
-import re, uuid, psycopg2, datetime as dt
+# Scratch-DB SQL checks. Usage: ARTH_SCRATCH_DB_PASSWORD=... python3 docs/sql-verification-check.py
+# Optional: ARTH_SCRATCH_DB_HOST / ARTH_SCRATCH_DB_USER / ARTH_SCRATCH_DB_NAME. Never hardcode the password here.
+import os, re, sys, uuid, psycopg2, datetime as dt
 from decimal import Decimal as D
 J='/home/claude/arth/backend/src/main/java/com/expensetracker/'
 def src(f): return open(J+f).read()
@@ -23,7 +25,9 @@ def q(sql, **p):
     cur.execute(sql, {k:(tuple(v) if isinstance(v,list) else v) for k,v in p.items()}); RC=cur.rowcount
     try: return cur.fetchall()
     except psycopg2.ProgrammingError: return None
-conn=psycopg2.connect(host='localhost',user='arth',password='arth',dbname='arth_scratch'); conn.autocommit=False
+db_password=os.environ.get('ARTH_SCRATCH_DB_PASSWORD')
+if not db_password: sys.exit('Set ARTH_SCRATCH_DB_PASSWORD to the scratch database password (no default is baked in)')
+conn=psycopg2.connect(host=os.environ.get('ARTH_SCRATCH_DB_HOST','localhost'),user=os.environ.get('ARTH_SCRATCH_DB_USER','arth'),password=db_password,dbname=os.environ.get('ARTH_SCRATCH_DB_NAME','arth_scratch')); conn.autocommit=False
 cur=conn.cursor()
 psycopg2.extras=__import__('psycopg2.extras').extras; psycopg2.extras.register_uuid()
 IST=dt.timezone(dt.timedelta(hours=5,minutes=30))

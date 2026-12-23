@@ -66,6 +66,12 @@ export default function RegisterPage() {
         Already have an account?{" "}
         <Link href="/login" className="font-semibold text-peacock hover:underline">Sign in</Link>
       </p>
+      <p className="mt-4 text-sm text-ink-3">
+        By creating an account you agree to the{" "}
+        <Link href="/terms" className="hover:underline">Terms</Link>
+        {" "}and{" "}
+        <Link href="/privacy" className="hover:underline">Privacy</Link> pages.
+      </p>
     </div>
   );
 }

@@ -19,29 +19,46 @@ public final class Xirr {
     /** Below this span an annual figure is misleading (a 2% gain in a week "is" 180% a year). */
     static final long MIN_DAYS = 30;
 
+    /** Solver bounds, as a rate: -99.99% to 10,000% a year. A return outside them is reported as unknown. */
+    private static final double LO = -0.9999;
+    private static final double HI = 100;
+
     private Xirr() {
     }
 
     /** XIRR as a percentage (e.g. 12.34), or null when it can't be worked out meaningfully. */
     public static BigDecimal percent(List<Flow> flows) {
-        if (flows == null || flows.size() < 2) return null;
-        boolean in = flows.stream().anyMatch(f -> f.amount().signum() < 0);
-        boolean out = flows.stream().anyMatch(f -> f.amount().signum() > 0);
+        if (flows == null) return null;
+        // zero flows carry no money; they must not stretch the span the guards below look at
+        List<Flow> real = flows.stream().filter(f -> f.amount().signum() != 0).toList();
+        if (real.size() < 2) return null;
+        boolean in = real.stream().anyMatch(f -> f.amount().signum() < 0);
+        boolean out = real.stream().anyMatch(f -> f.amount().signum() > 0);
         if (!in || !out) return null;
-        LocalDate first = flows.stream().map(Flow::date).min(Comparator.naturalOrder()).orElseThrow();
-        LocalDate last = flows.stream().map(Flow::date).max(Comparator.naturalOrder()).orElseThrow();
-        if (ChronoUnit.DAYS.between(first, last) < MIN_DAYS) return null;
-        int n = flows.size();
+        LocalDate first = real.stream().map(Flow::date).min(Comparator.naturalOrder()).orElseThrow();
+        LocalDate last = real.stream().map(Flow::date).max(Comparator.naturalOrder()).orElseThrow();
+        long spanDays = ChronoUnit.DAYS.between(first, last);
+        if (spanDays < MIN_DAYS) return null;
+        int n = real.size();
         double[] t = new double[n];
         double[] a = new double[n];
+        double scale = 0;
         for (int i = 0; i < n; i++) {
-            t[i] = ChronoUnit.DAYS.between(first, flows.get(i).date()) / 365.0;
-            a[i] = flows.get(i).amount().doubleValue();
+            t[i] = ChronoUnit.DAYS.between(first, real.get(i).date()) / 365.0;
+            a[i] = real.get(i).amount().doubleValue();
+            scale += Math.abs(a[i]);
         }
         Double r = newton(t, a);
-        if (r == null) r = bisect(t, a);
-        if (r == null || r.isNaN() || r.isInfinite()) return null;
+        if (r == null || !solves(r, t, a, scale)) r = bisect(t, a);
+        if (r == null || r.isNaN() || r.isInfinite() || r <= LO || r > HI || !solves(r, t, a, scale)) return null;
+        // annualising a few months magnifies noise: beyond ±200% inside a year, say nothing rather than a huge number
+        if (spanDays < 365 && Math.abs(r * 100) > 200) return null;
         return BigDecimal.valueOf(r * 100).setScale(2, RoundingMode.HALF_UP);
+    }
+
+    /** The rate really zeroes the flows (relative to the money involved), not just where a solver stopped. */
+    private static boolean solves(double r, double[] t, double[] a, double scale) {
+        return Math.abs(npv(r, t, a)) <= 1e-7 * scale;
     }
 
     private static double npv(double r, double[] t, double[] a) {
@@ -63,20 +80,20 @@ public final class Xirr {
             double d = dnpv(r, t, a);
             if (d == 0 || Double.isNaN(d)) return null;
             double next = r - f / d;
-            if (next <= -0.9999) next = (r - 0.9999) / 2;
-            if (Math.abs(next - r) < 1e-9) return next;
+            if (next <= LO || next > HI || Double.isNaN(next)) return null; // out of bounds: let bisection decide
+            if (Math.abs(next - r) < 1e-12) return next;
             r = next;
         }
         return null;
     }
 
     private static Double bisect(double[] t, double[] a) {
-        double lo = -0.9999, hi = 10;
+        double lo = LO, hi = HI;
         double flo = npv(lo, t, a), fhi = npv(hi, t, a);
-        if (Math.signum(flo) == Math.signum(fhi)) return null;
+        if (Double.isNaN(flo) || Double.isNaN(fhi) || Math.signum(flo) == Math.signum(fhi)) return null;
         for (int i = 0; i < 300; i++) {
             double mid = (lo + hi) / 2, fm = npv(mid, t, a);
-            if (Math.abs(fm) < 1e-7) return mid;
+            if (fm == 0) return mid;
             if (Math.signum(fm) == Math.signum(flo)) {
                 lo = mid;
                 flo = fm;

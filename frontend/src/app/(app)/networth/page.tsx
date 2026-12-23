@@ -64,7 +64,7 @@ export default function NetWorthPage() {
         actions={
           <>
             <Button variant="outline" size="sm" onClick={() => setDialog("loan")}><Plus /> Add loan</Button>
-            <Button size="sm" asChild><Link href="/investments"><TrendingUp /> Investments</Link></Button>
+            {!empty && <Button size="sm" asChild><Link href="/investments"><TrendingUp /> Investments</Link></Button>}
           </>
         }
       />
@@ -94,7 +94,7 @@ export default function NetWorthPage() {
                   <p className="text-[13px] text-ink-2">Investments &amp; other assets</p>
                   <p className="num text-xl font-semibold">{inr(s.holdingsValue)}</p>
                   <p className="text-xs text-ink-3">Invested {inr(s.investedInHoldings)} <Gain value={s.holdingsGain} pct={s.holdingsGainPct} className="ml-1" /></p>
-                  {s.holdingsXirr != null && <p className="mt-1 text-xs text-ink-3"><XirrBadge value={s.holdingsXirr} /> based on {s.holdingsXirrCount} of {s.holdingsCount} holdings</p>}
+                  {s.holdingsXirr != null && <p className="mt-1 text-xs text-ink-3"><XirrBadge value={s.holdingsXirr} estimated={s.holdingsXirrEstimated} /> based on {s.holdingsXirrCount} of {s.holdingsCount} holdings</p>}
                 </div>
               )}
             </div>

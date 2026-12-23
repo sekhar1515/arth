@@ -119,9 +119,52 @@ function safeJson(text: string): unknown {
   }
 }
 
+/**
+ * Download a file through the API layer (so the waking-server retry and error envelope apply, unlike a plain
+ * <a href> which would save an error page as the file). Saves via a blob URL; throws ApiError on failure.
+ */
+async function download(path: string, query?: Query, fallbackName = "arth-download"): Promise<string> {
+  const started = Date.now();
+  let res: Response;
+  for (let attempt = 0; ; attempt++) {
+    const r = await send("GET", path + qs(query), undefined);
+    if (r !== null && !(await isWakeFailure(r))) { res = r; break; }
+    if (Date.now() - started > WAKE_DEADLINE_MS) {
+      setWaking(false);
+      throw new ApiError(503, "SERVER_WAKING", "The server is taking unusually long to wake up. Try the download again in a minute.");
+    }
+    setWaking(true);
+    await sleep(retryAfterMs(r) ?? Math.min(3000 + attempt * 2000, 10_000));
+  }
+  setWaking(false);
+  if (!res.ok) {
+    const text = await res.text().catch(() => "");
+    const err = (safeJson(text) as ApiErrorBody | undefined)?.error;
+    if (res.status === 401 && typeof window !== "undefined") window.location.href = "/login";
+    throw new ApiError(res.status, err?.code ?? "HTTP_" + res.status,
+      err?.message ?? `The download couldn't be prepared (error ${res.status}). Try again in a minute.`, err?.details ?? []);
+  }
+  const disposition = res.headers.get("Content-Disposition") ?? "";
+  const name = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(disposition)?.[1] ?? fallbackName;
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  try {
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = decodeURIComponent(name);
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  } finally {
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  return name;
+}
+
 export const api = {
   get: <T>(path: string, query?: Query) => request<T>("GET", path + qs(query)),
   post: <T>(path: string, body?: unknown) => request<T>("POST", path, body),
   put: <T>(path: string, body?: unknown) => request<T>("PUT", path, body),
   del: <T>(path: string) => request<T>("DELETE", path),
+  download,
 };

@@ -154,6 +154,18 @@ function CardDialog({ card, onClose }: { card: CreditCard; onClose: () => void }
   const [busy, setBusy] = useState(false);
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value.replace(/[^0-9.]/g, "") });
   async function save() {
+    // Match the backend's ranges so bad values are caught here, not after a round trip.
+    if (!(Number(f.creditLimit) > 0)) { toast.error("Enter the credit limit (more than ₹0)."); return; }
+    const sday = Number(f.statementDay);
+    if (!Number.isInteger(sday) || sday < 1 || sday > 28) { toast.error("Statement day must be 1 to 28 (use 28 for month-end statements)."); return; }
+    if (f.dueDaysAfter) {
+      const due = Number(f.dueDaysAfter);
+      if (!Number.isInteger(due) || due < 10 || due > 30) { toast.error("Payment due must be 10 to 30 days after the statement."); return; }
+    }
+    if (f.minDuePct) {
+      const pct = Number(f.minDuePct);
+      if (!(pct >= 0 && pct <= 100)) { toast.error("Minimum due % must be between 0 and 100."); return; }
+    }
     setBusy(true);
     const body: Record<string, number | null> = {};
     for (const [k, v] of Object.entries(f)) body[k] = v === "" ? null : Number(v);
@@ -179,7 +191,7 @@ function CardDialog({ card, onClose }: { card: CreditCard; onClose: () => void }
           <Field label="Points per ₹100 spent" htmlFor="c-rate"><Input id="c-rate" inputMode="decimal" value={f.rewardRate} onChange={set("rewardRate")} /></Field>
           <Field label="Value of one point (₹)" htmlFor="c-val"><Input id="c-val" inputMode="decimal" value={f.rewardPointValue} onChange={set("rewardPointValue")} /></Field>
           <Field label="Annual fee (₹)" htmlFor="c-fee"><AmountInput id="c-fee" value={f.annualFee} onValueChange={(v) => setF({ ...f, annualFee: v })} /></Field>
-          <Button className="sm:col-span-2" disabled={busy || !f.creditLimit || !f.statementDay} onClick={save}>Save details</Button>
+          <Button className="sm:col-span-2" disabled={busy || !(Number(f.creditLimit) > 0) || !f.statementDay} onClick={save}>{busy ? "Saving…" : "Save details"}</Button>
         </div>
       </DialogContent>
     </Dialog>

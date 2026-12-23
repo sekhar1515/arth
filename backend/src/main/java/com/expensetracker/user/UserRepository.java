@@ -9,4 +9,7 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     Optional<User> findByEmailIgnoreCase(String email);
 
     boolean existsByEmailIgnoreCase(String email);
+
+    /** The app owner: the earliest-created real (non-demo) account. Id breaks created-at ties deterministically. */
+    Optional<User> findFirstByDemoFalseOrderByCreatedAtAscIdAsc();
 }

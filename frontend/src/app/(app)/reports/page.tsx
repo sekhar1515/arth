@@ -2,10 +2,11 @@
 
 import { Download, FileSpreadsheet, FileText, Sheet } from "lucide-react";
 import { useState } from "react";
+import { toast } from "sonner";
 import { PageHeader } from "@/components/layout/app-shell";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/input";
-import { qs } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 import { isoDay } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -39,11 +40,21 @@ export default function ReportsPage() {
   const [from, setFrom] = useState(fyStart(new Date()));
   const [to, setTo] = useState(today);
 
-  function href(type: string, range: Range) {
+  const [downloading, setDownloading] = useState<string | null>(null);
+  async function download(type: string, range: Range) {
+    if (range === "range" && from && to && from > to) { toast.error("The From date is after the To date."); return; }
     const p: Record<string, string> = { type, format };
     if (range === "month") p.from = `${month}-01`;
     if (range === "range") Object.assign(p, { from, to });
-    return `/api/reports/download${qs(p)}`;
+    setDownloading(type);
+    try {
+      await api.download("/reports/download", p, `arth-${type.toLowerCase()}.${format.toLowerCase()}`);
+      toast.success("Report downloaded");
+    } catch (e) {
+      toast.error(e instanceof ApiError ? e.message : "Couldn't download the report. Try again.");
+    } finally {
+      setDownloading(null);
+    }
   }
 
   return (
@@ -73,7 +84,7 @@ export default function ReportsPage() {
               <p className="mt-0.5 text-sm text-ink-2">{r.body}</p>
               <p className="mt-1 text-xs text-ink-3">{r.range === "month" ? `For ${month}` : r.range === "range" ? `${from} to ${to}` : "As of today"}</p>
             </div>
-            <Button variant="outline" size="sm" asChild><a href={href(r.type, r.range)} download><Download /> {format === "XLSX" ? "Excel" : format}</a></Button>
+            <Button variant="outline" size="sm" disabled={downloading !== null} onClick={() => download(r.type, r.range)}><Download /> {downloading === r.type ? "Preparing…" : format === "XLSX" ? "Excel" : format}</Button>
           </li>
         ))}
       </ul>

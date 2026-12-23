@@ -69,7 +69,7 @@ In-app notifications always work. For e-mail (password reset, alerts), either:
 - **Brevo** (free, 300/day, works on Render's free plan, which blocks mail ports): set `BREVO_API_KEY` (brevo.com → SMTP & API → API keys) and `MAIL_FROM`, a sender you verified in Brevo; or
 - **SMTP** (any provider, needs open mail ports): set `SPRING_MAIL_HOST`, `SPRING_MAIL_PORT`, `SPRING_MAIL_USERNAME`, `SPRING_MAIL_PASSWORD` and `MAIL_FROM`.
 
-`PUBLIC_URL` must be the address users open Arth at (your Vercel/domain address in production, `http://localhost:3000` locally), or reset links point nowhere. On start-up the backend logs `E-mail enabled via Brevo/SMTP` or lists exactly which settings are missing. Then turn e-mail on in Settings for alerts; password reset e-mails work as soon as it's configured. Test it once with "Forgot password" and check spam before relying on it.
+`PUBLIC_URL` must be the address users open Arth at (your Vercel/domain address in production, `http://localhost:3000` locally), or reset links point nowhere. On start-up the backend logs `E-mail enabled via Brevo/SMTP` or lists exactly which settings are missing. Then turn e-mail on in Settings for alerts; password reset e-mails work as soon as it's configured. Test it once with "Forgot password" and check spam before relying on it. Without e-mail configured, password reset does not work — reset links are never written to the server log.
 
 ## Security
 Optional two-step sign-in (any authenticator app) in Settings; set `MFA_ENCRYPTION_KEY` in `.env` first. Settings also has password change, a full JSON export and account deletion.

@@ -99,12 +99,14 @@ export function TransactionApprovalCard({
     if (!autoFocus || dialog) return;
     function onKey(e: KeyboardEvent) {
       const target = e.target as HTMLElement;
-      if (["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) || e.metaKey || e.ctrlKey || e.altKey) return;
+      // Don't hijack keys while focus is on a control (Enter/Space must activate it) or with modifiers.
+      if (["INPUT", "TEXTAREA", "SELECT", "BUTTON", "A"].includes(target.tagName) || target.isContentEditable
+        || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
       if (e.key === "Enter" && selected && !isDuplicate) { e.preventDefault(); confirm(); }
       else if (/^[1-9]$/.test(e.key)) { const p = visibleParents[Number(e.key) - 1]; if (p) setSelected(p.id); }
       else if (e.key.toLowerCase() === "s" && !isDuplicate) setDialog("split");
       else if (e.key.toLowerCase() === "t" && !isDuplicate) setDialog("transfer");
-      else if (e.key.toLowerCase() === "x" && !isDuplicate) exclude.mutate({ id: txn.id }, { onSuccess: () => finish("Excluded from totals") });
+      else if (e.key.toLowerCase() === "x" && !isDuplicate) exclude.mutate({ id: txn.id }, { onSuccess: () => finish("Excluded from totals"), onError: (err) => toast.error(err instanceof ApiError ? err.message : "Couldn't exclude") });
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -156,11 +158,11 @@ export function TransactionApprovalCard({
             </p>
             <div className="mt-4 flex flex-wrap gap-2">
               <Button variant="attention" disabled={resolve.isPending}
-                onClick={() => resolve.mutate({ id: txn.id, action: "MERGE" }, { onSuccess: () => finish("Merged into the existing transaction") })}>
+                onClick={() => resolve.mutate({ id: txn.id, action: "MERGE" }, { onSuccess: () => finish("Merged into the existing transaction"), onError: (e) => toast.error(e instanceof ApiError ? e.message : "Couldn't merge. Try again.") })}>
                 It&apos;s the same: merge
               </Button>
               <Button variant="outline" disabled={resolve.isPending}
-                onClick={() => resolve.mutate({ id: txn.id, action: "KEEP_BOTH" }, { onSuccess: () => finish("Kept as a separate transaction") })}>
+                onClick={() => resolve.mutate({ id: txn.id, action: "KEEP_BOTH" }, { onSuccess: () => finish("Kept as a separate transaction"), onError: (e) => toast.error(e instanceof ApiError ? e.message : "Couldn't keep both. Try again.") })}>
                 They&apos;re different: keep both
               </Button>
             </div>
@@ -206,7 +208,7 @@ export function TransactionApprovalCard({
 
             {showNote && (
               <textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder={txn.notes ? "Replace your note" : "Add a note"} maxLength={1000} rows={2}
-                className="mt-4 w-full rounded-xl border border-line bg-surface p-3 text-sm focus:border-peacock-2 focus:outline-none" />
+                className="mt-4 w-full rounded-xl border border-line bg-surface p-3 text-base focus:border-peacock-2 focus:outline-none sm:text-sm" />
             )}
 
             <div className="mt-5 flex flex-wrap items-center gap-2">

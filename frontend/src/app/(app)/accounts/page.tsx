@@ -9,7 +9,7 @@ import { PageHeader } from "@/components/layout/app-shell";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Field, Input, Select } from "@/components/ui/input";
-import { ErrorState, Pill, Skeleton } from "@/components/ui/states";
+import { EmptyState, ErrorState, Panel, Pill, Skeleton } from "@/components/ui/states";
 import { useAccounts, useInvalidateMoney } from "@/hooks/queries";
 import { api, ApiError } from "@/lib/api";
 import { inr } from "@/lib/format";
@@ -29,13 +29,26 @@ function AccountDialog({ account, open, onOpenChange }: { account?: Account; ope
   const qc = useQueryClient();
   const [form, setForm] = useState({
     name: account?.name ?? "", type: account?.type ?? ("BANK" as AccountType), institution: account?.institution ?? "",
-    last4: account?.last4 ?? "", openingBalance: account ? String(account.openingBalance) : "", openingDate: account?.openingDate ?? "",
+    last4: account?.last4 ?? "",
+    // Credit cards: shown as the amount owed (positive); stored negative, like the balance itself.
+    openingBalance: account ? String(account.type === "CREDIT_CARD" ? -account.openingBalance : account.openingBalance) : "",
+    openingDate: account?.openingDate ?? "",
   });
   const [busy, setBusy] = useState(false);
   async function save() {
+    if (!form.name.trim()) { toast.error("Give the account a name."); return; }
+    if (form.type === "CREDIT_CARD" && Number(form.openingBalance || 0) < 0) {
+      toast.error("Enter the amount owed as a positive number (0 if nothing was owed).");
+      return;
+    }
     setBusy(true);
     try {
-      const body = { ...form, openingBalance: form.openingBalance || "0", openingDate: form.openingDate || null };
+      const opening = form.openingBalance || "0";
+      const body = {
+        ...form, name: form.name.trim(), institution: form.institution.trim(),
+        openingBalance: form.type === "CREDIT_CARD" ? String(-Number(opening)) : opening,
+        openingDate: form.openingDate || null,
+      };
       if (account) await api.put(`/accounts/${account.id}`, body);
       else await api.post("/accounts", body);
       await qc.invalidateQueries({ queryKey: ["accounts"] });
@@ -55,7 +68,12 @@ function AccountDialog({ account, open, onOpenChange }: { account?: Account; ope
           <Field label="Name" htmlFor="a-name"><Input id="a-name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="HDFC Savings" /></Field>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Type" htmlFor="a-type">
-              <Select id="a-type" value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value as AccountType })}>
+              <Select id="a-type" value={form.type} onChange={(e) => {
+                const type = e.target.value as AccountType;
+                // Keep the stored meaning when switching to/from a card: flip the shown sign.
+                const flip = (type === "CREDIT_CARD") !== (form.type === "CREDIT_CARD") && form.openingBalance !== "";
+                setForm({ ...form, type, openingBalance: flip ? String(-Number(form.openingBalance)) : form.openingBalance });
+              }}>
                 {Object.entries(TYPE_META).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
               </Select>
             </Field>
@@ -65,8 +83,9 @@ function AccountDialog({ account, open, onOpenChange }: { account?: Account; ope
           </div>
           <Field label="Bank or issuer" htmlFor="a-inst"><Input id="a-inst" value={form.institution} onChange={(e) => setForm({ ...form, institution: e.target.value })} placeholder="HDFC Bank" /></Field>
           <div className="grid grid-cols-2 gap-3">
-            <Field label={form.type === "CREDIT_CARD" ? "Outstanding on start date (negative)" : "Balance on start date"} htmlFor="a-open">
-              <AmountInput id="a-open" allowNegative className="num" value={form.openingBalance} onValueChange={(v) => setForm({ ...form, openingBalance: v })} placeholder="0.00" />
+            <Field label={form.type === "CREDIT_CARD" ? "Amount owed on start date (positive)" : "Balance on start date"} htmlFor="a-open"
+              hint={form.type === "CREDIT_CARD" ? "What you owed then, e.g. 5000. Enter 0 if nothing was owed." : undefined}>
+              <AmountInput id="a-open" allowNegative={form.type !== "CREDIT_CARD"} className="num" value={form.openingBalance} onValueChange={(v) => setForm({ ...form, openingBalance: v })} placeholder="0.00" />
             </Field>
             <Field label="Start date" htmlFor="a-date"><Input id="a-date" type="date" value={form.openingDate} onChange={(e) => setForm({ ...form, openingDate: e.target.value })} /></Field>
           </div>
@@ -93,10 +112,19 @@ function AccountsInner() {
 
   const [deleting, setDeleting] = useState<Account | null>(null);
 
+  const [archivingId, setArchivingId] = useState<string | null>(null);
   async function archive(a: Account) {
-    await api.post(`/accounts/${a.id}/${a.archived ? "restore" : "archive"}`);
-    qc.invalidateQueries({ queryKey: ["accounts"] });
-    toast.success(a.archived ? "Account restored" : "Account archived");
+    if (archivingId) return;
+    setArchivingId(a.id);
+    try {
+      await api.post(`/accounts/${a.id}/${a.archived ? "restore" : "archive"}`);
+      qc.invalidateQueries({ queryKey: ["accounts"] });
+      toast.success(a.archived ? "Account restored" : "Account archived");
+    } catch (e) {
+      toast.error(e instanceof ApiError ? e.message : `Couldn't ${a.archived ? "restore" : "archive"} ${a.name}. Try again.`);
+    } finally {
+      setArchivingId(null);
+    }
   }
 
   return (
@@ -111,10 +139,24 @@ function AccountsInner() {
       )}
       {accounts.isError ? <ErrorState error={accounts.error} retry={() => accounts.refetch()} /> : !accounts.data ? <Skeleton className="h-64" /> : (
         <>
+          {accounts.data.length === 0 ? (
+            <Panel>
+              <EmptyState icon={<Landmark />} title="Add your first account"
+                body="Add the bank accounts and cards you use. Arth matches bank alerts and statements to them by their last digits, and works out each balance from its starting balance plus transactions."
+                action={<Button onClick={() => setAdding(true)}><Plus /> Add account</Button>} />
+            </Panel>
+          ) : (<>
           <div className="mb-6 flex flex-wrap gap-x-10 gap-y-2">
             <div><p className="text-[13px] text-ink-2">You have</p><p className="num text-2xl font-semibold">{inr(assets)}</p></div>
             <div><p className="text-[13px] text-ink-2">You owe on cards</p><p className={cn("num text-2xl font-semibold", owed > 0 && "text-out")}>{inr(owed)}</p></div>
           </div>
+          {active.length === 0 && archived.length > 0 && (
+            <Panel className="mb-6">
+              <EmptyState icon={<Archive />} title="No active accounts"
+                body="All your accounts are archived. Restore one below, or add a new account."
+                action={<Button onClick={() => setAdding(true)}><Plus /> Add account</Button>} />
+            </Panel>
+          )}
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {active.map((a) => {
               const M = TYPE_META[a.type];
@@ -140,7 +182,7 @@ function AccountsInner() {
                   <div className="mt-4 flex gap-1">
                     <Button variant="ghost" size="sm" onClick={() => setBalanceFor(a)}>Set balance</Button>
                     <Button variant="ghost" size="sm" onClick={() => setEditing(a)}>Edit</Button>
-                    <Button variant="ghost" size="sm" onClick={() => archive(a)}><Archive /> Archive</Button>
+                    <Button variant="ghost" size="sm" disabled={archivingId === a.id} onClick={() => archive(a)}><Archive /> {archivingId === a.id ? "Archiving…" : "Archive"}</Button>
                     <Button variant="ghost" size="sm" className="ml-auto text-out hover:bg-out-soft hover:text-out" onClick={() => setDeleting(a)} aria-label={`Delete ${a.name}`}><Trash2 /></Button>
                   </div>
                 </div>
@@ -155,7 +197,7 @@ function AccountsInner() {
                   <li key={a.id} className="flex items-center justify-between rounded-2xl border border-line bg-surface px-4 py-2 text-sm">
                     <span>{a.name}</span>
                     <span className="flex gap-1">
-                      <Button variant="ghost" size="sm" onClick={() => archive(a)}>Restore</Button>
+                      <Button variant="ghost" size="sm" disabled={archivingId === a.id} onClick={() => archive(a)}>{archivingId === a.id ? "Restoring…" : "Restore"}</Button>
                       <Button variant="ghost" size="sm" className="text-out hover:bg-out-soft hover:text-out" onClick={() => setDeleting(a)}>Delete</Button>
                     </span>
                   </li>
@@ -163,6 +205,7 @@ function AccountsInner() {
               </ul>
             </details>
           )}
+          </>)}
         </>
       )}
       {balanceFor && <SetBalanceDialog account={balanceFor} onClose={() => setBalanceFor(null)} />}

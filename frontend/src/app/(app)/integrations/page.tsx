@@ -35,13 +35,15 @@ function Facts({ e }: { e: CatalogueEntry }) {
 function CsvImport({ accounts }: { accounts: Account[] }) {
   const usable = accounts.filter((a) => !a.archived && a.type !== "CASH");
   const [accountId, setAccountId] = useState(usable[0]?.id ?? "");
+  const [pending, setPending] = useState<File | null>(null);
   const [result, setResult] = useState<ImportResult | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const imp = useImportCsv();
+  const account = usable.find((a) => a.id === accountId);
   function onFile(file: File | undefined) {
-    if (!file || !accountId) return;
+    if (!file || !accountId || imp.isPending) return;
     imp.mutate({ accountId, file }, {
-      onSuccess: (r) => { setResult(r); toast.success(`Imported ${r.imported} new transaction${r.imported === 1 ? "" : "s"}`); },
+      onSuccess: (r) => { setResult(r); setPending(null); toast.success(`Imported ${r.imported} new transaction${r.imported === 1 ? "" : "s"}`); },
       onError: (e) => toast.error(e instanceof ApiError ? e.message : "Import failed"),
     });
     if (fileRef.current) fileRef.current.value = "";
@@ -61,13 +63,33 @@ function CsvImport({ accounts }: { accounts: Account[] }) {
       </div>
       <div className="flex flex-wrap items-end gap-3">
         <div className="w-64"><Field label="Statement for" htmlFor="csv-acc">
-          <Select id="csv-acc" value={accountId} onChange={(e) => setAccountId(e.target.value)}>
+          <Select id="csv-acc" value={accountId} disabled={imp.isPending} onChange={(e) => setAccountId(e.target.value)}>
             {usable.map((a) => <option key={a.id} value={a.id}>{a.name}{a.last4 ? ` ••${a.last4}` : ""}</option>)}
           </Select>
         </Field></div>
-        <input ref={fileRef} type="file" accept=".csv,.txt,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" className="sr-only" id="csv-file" onChange={(e) => onFile(e.target.files?.[0])} />
-        <Button asChild disabled={imp.isPending}><label htmlFor="csv-file" className="cursor-pointer"><FileUp /> {imp.isPending ? "Importing…" : "Choose Excel or CSV file"}</label></Button>
+        <input ref={fileRef} type="file" disabled={imp.isPending} accept=".csv,.txt,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" className="sr-only" id="csv-file"
+          onChange={(e) => { setPending(e.target.files?.[0] ?? null); setResult(null); }} />
+        <Button asChild disabled={imp.isPending} aria-disabled={imp.isPending}>
+          <label htmlFor="csv-file" className={imp.isPending ? "pointer-events-none cursor-not-allowed opacity-60" : "cursor-pointer"}>
+            <FileUp /> {imp.isPending ? "Importing…" : pending ? "Choose a different file" : "Choose Excel or CSV file"}
+          </label>
+        </Button>
       </div>
+      {pending && !imp.isPending && (
+        <div className="mt-4 rounded-2xl border border-peacock-2/40 bg-peacock-soft/40 p-4 text-sm">
+          <p className="font-semibold">Import into {account?.name}{account?.last4 ? ` ••${account.last4}` : ""}?</p>
+          <p className="mt-1 text-ink-2">
+            <span className="font-medium text-ink">{pending.name}</span> will be read as <strong className="text-ink">{account?.name}</strong>&apos;s statement.
+            If this file belongs to a different account, change &ldquo;Statement for&rdquo; above first — importing into the wrong account mixes up both balances.
+            Re-importing the same file never creates duplicates.
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button onClick={() => onFile(pending)}>Import statement</Button>
+            <Button variant="ghost" onClick={() => { setPending(null); if (fileRef.current) fileRef.current.value = ""; }}>Cancel</Button>
+          </div>
+        </div>
+      )}
+      {imp.isPending && <p className="mt-3 text-sm text-ink-2" role="status">Importing… keep this open.</p>}
       {result && (
         <div className="mt-4 rounded-2xl bg-surface-2 p-4 text-sm">
           <p className="font-semibold">Read {result.rows} rows ({result.layout})</p>
@@ -138,7 +160,13 @@ function ProviderCard({ e, accounts, onToken }: { e: CatalogueEntry; accounts: A
       setBusy(false);
     }
   }
-  const status = c ? (c.lastError ? "error" : "connected") : p.availability === "AVAILABLE" ? (p.connectionMode === "WEBHOOK_TOKEN" ? "ready" : "ready") : p.availability.toLowerCase();
+  const advanced = p.connectionMode === "WEBHOOK_TOKEN";
+  const waiting = !!c && !c.lastError && !c.lastSyncAt;
+  const status = c ? (c.lastError ? "error" : waiting ? "waiting" : "connected") : p.availability === "AVAILABLE" ? "ready" : p.availability.toLowerCase();
+  // The catalogue's setup hint may point at a repo docs path users can't open; replace it with plain help.
+  const setupHint = p.setupHint && /docs\//.test(p.setupHint)
+    ? "Set up with help: this needs a small script in your own Gmail account that forwards bank alert e-mails to Arth. Ask whoever runs your Arth for the ready-to-paste script, or use statement import instead — it needs no setup."
+    : p.setupHint;
 
   return (
     <article className={cn("rounded-3xl border bg-surface p-5 sm:p-6", c ? "border-peacock-2/50" : "border-line", p.availability === "UNAVAILABLE" && "bg-surface/60")}>
@@ -147,7 +175,9 @@ function ProviderCard({ e, accounts, onToken }: { e: CatalogueEntry; accounts: A
           <h3 className="font-display text-lg font-semibold">{p.name}</h3>
           <p className="mt-1 text-sm text-ink-2">{p.description}</p>
         </div>
+        {advanced && !c && p.availability === "AVAILABLE" && <Pill tone="attention">Advanced · set up with help</Pill>}
         {status === "connected" && <Pill tone="in"><Check className="size-3" /> Connected</Pill>}
+        {status === "waiting" && <Pill tone="attention">Waiting for first alert</Pill>}
         {status === "error" && <Pill tone="out">Needs attention</Pill>}
         {status === "planned" && <Pill>Planned</Pill>}
         {status === "unavailable" && <Pill tone="neutral">Not available</Pill>}
@@ -157,7 +187,7 @@ function ProviderCard({ e, accounts, onToken }: { e: CatalogueEntry; accounts: A
 
       {c && (
         <div className="mt-4 grid gap-3 rounded-2xl bg-surface-2 p-4 text-[13px] sm:grid-cols-4">
-          <div><p className="text-ink-3">Last alert received</p><p className="font-semibold">{relativeTime(c.lastSyncAt)}</p></div>
+          <div><p className="text-ink-3">Last alert received</p><p className="font-semibold">{c.lastSyncAt ? relativeTime(c.lastSyncAt) : "None yet — waiting for the first alert"}</p></div>
           <div><p className="text-ink-3">Next sync</p><p className="font-semibold">{c.nextSyncAt ? formatDateTime(c.nextSyncAt) : "Real time, as alerts arrive"}</p></div>
           <div><p className="text-ink-3">Permission</p><p className="font-semibold">{c.permissions.length ? "Send transaction alerts" : "None"}</p></div>
           <div><p className="text-ink-3">Token</p><p className="num font-semibold">…{c.tokenHint}</p></div>
@@ -174,18 +204,30 @@ function ProviderCard({ e, accounts, onToken }: { e: CatalogueEntry; accounts: A
       )}
 
       {p.connectionMode === "FILE_UPLOAD" && p.availability === "AVAILABLE" && <CsvImport accounts={accounts} />}
-      {p.setupHint && p.availability === "AVAILABLE" && <p className="mt-3 text-[13px] text-ink-3">{p.setupHint}</p>}
+      {advanced && p.availability === "AVAILABLE" && !c && (
+        <div className="mt-4 rounded-2xl border border-line bg-surface-2 p-4 text-[13px] text-ink-2">
+          <p className="text-sm font-semibold text-ink">Before you connect — what Arth receives</p>
+          <ul className="mt-2 list-disc space-y-1 pl-5">
+            <li><strong className="text-ink">Only bank/card transaction alerts</strong> your forwarder or script sends: amount, debit/credit, account last digits, merchant/VPA, reference and time. Filter by your bank&apos;s sender so nothing else is sent.</li>
+            <li><strong className="text-ink">OTPs and personal messages are never needed.</strong> Arth rejects anything that looks like an OTP and doesn&apos;t store it — but filtering on the phone/script is still the first line of defence.</li>
+            <li><strong className="text-ink">Retention:</strong> alerts become transactions in your account and stay until you delete them or your account. The ingest token is stored only as a fingerprint.</li>
+            <li><strong className="text-ink">Disconnecting</strong> stops new alerts immediately (the token is rejected); transactions already imported stay, and you can delete them or undo an import.</li>
+            <li>This is an <strong className="text-ink">advanced</strong> setup (forwarder app / Apps Script + a reachable URL). Statement import above needs none of this and works just as well monthly.</li>
+          </ul>
+        </div>
+      )}
+      {setupHint && p.availability === "AVAILABLE" && <p className="mt-3 text-[13px] text-ink-3">{setupHint}</p>}
       {e.lastSync && !c && <p className="mt-3 text-[13px] text-ink-3">Last import {relativeTime(e.lastSync.startedAt)}: {e.lastSync.imported} new, {e.lastSync.merged} matched.</p>}
 
       <div className="mt-4 flex flex-wrap gap-2">
         {p.connectionMode === "WEBHOOK_TOKEN" && p.availability === "AVAILABLE" && !c && (
-          <Button disabled={busy} onClick={() => act(() => api.post(`/integrations/${p.key}/connect`, {}))}><Plug /> Connect</Button>
+          <Button disabled={busy} onClick={() => act(() => api.post(`/integrations/${p.key}/connect`, {}))}><Plug /> {busy ? "Connecting…" : "Connect (advanced)"}</Button>
         )}
         {c && (
           <>
             <Button variant="outline" size="sm" disabled={busy} onClick={() => act(() => api.post(`/integrations/connections/${c.id}/rotate-token`))}><KeyRound /> New token</Button>
             <Button variant="ghost" size="sm" disabled={busy} onClick={() => qc.invalidateQueries({ queryKey: ["integrations"] })}><RefreshCw /> Refresh status</Button>
-            <Button variant="ghost" size="sm" disabled={busy} onClick={() => confirm(`Disconnect ${p.name}? Alerts sent with the current token will be rejected.`) && act(() => api.post(`/integrations/connections/${c.id}/disconnect`), "Disconnected")}>
+            <Button variant="ghost" size="sm" disabled={busy} onClick={() => confirm(`Disconnect ${p.name}? New alerts sent with the current token will be rejected straight away. Transactions already imported stay until you delete them.`) && act(() => api.post(`/integrations/connections/${c.id}/disconnect`), "Disconnected")}>
               <Unplug /> Disconnect
             </Button>
           </>

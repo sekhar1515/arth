@@ -13,6 +13,14 @@ export function inrCompact(amount: number): string {
   return "₹" + compact.format(amount);
 }
 
+/** Signed percent with two decimals: +12.30%, -3.40%, 0.00%. Used for gains, day change and XIRR everywhere. */
+export function percent(value: number | null | undefined): string {
+  if (value === null || value === undefined || Number.isNaN(value)) return "—";
+  const fixed = Math.abs(value).toFixed(2);
+  if (Number(fixed) === 0) return "0.00%";
+  return `${value > 0 ? "+" : "-"}${fixed}%`;
+}
+
 /** Signed amount as seen from the account: money out is negative. */
 export function signed(amount: number, direction: "DEBIT" | "CREDIT"): string {
   return (direction === "DEBIT" ? "−" : "+") + inr(amount, { paise: amount % 1 !== 0 });

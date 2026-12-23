@@ -33,12 +33,18 @@ public class LotService {
     public record AddRequest(List<LotRequest> lots, boolean setTotals) {
     }
 
-    /** One purchase or sale, with how a purchase has done since (when its units are known). */
+    /**
+     * One purchase or sale, with how a purchase has done since (when its units are known). Sales are taken off the
+     * oldest purchases first (FIFO): {@code valueToday}/{@code gain}/{@code yearlyReturn} cover only the
+     * {@code remainingUnits} still held, and {@code realisedGain} is what selling the rest (or, on a sale row, that
+     * sale) actually made. Null when units aren't known well enough to work it out.
+     */
     public record LotView(UUID id, LocalDate date, Kind kind, BigDecimal amount, BigDecimal units, BigDecimal price, String source, String note,
-                          BigDecimal valueToday, BigDecimal gain, BigDecimal gainPct, BigDecimal yearlyReturn) {
+                          BigDecimal valueToday, BigDecimal gain, BigDecimal gainPct, BigDecimal yearlyReturn,
+                          BigDecimal remainingUnits, BigDecimal realisedGain) {
     }
 
-    /** Money put in during one calendar year, and what it's worth today. {@code yearlyReturn} is that money's XIRR. */
+    /** Money put in during one calendar year and still held (sales off oldest first), and what it's worth today. */
     public record YearView(int year, BigDecimal invested, BigDecimal valueToday, BigDecimal gain, BigDecimal yearlyReturn, int purchases) {
     }
 
@@ -80,34 +86,72 @@ public class LotService {
         LocalDate today = TimeConfig.today(clock);
         BigDecimal price = h.getValuationMethod() == ValuationMethod.MARKET_PRICE ? h.getCurrentPrice() : null;
         List<Row> rows = rows(userId, holdingId);
+        // FIFO: each sale eats into the oldest purchases still held, so sold units stop showing as still owned.
+        // remaining[i] = units of buy i left (null when its units are unknown); realised[i] = gain banked from
+        // buy i's sold units, or from sale i itself (null when units are unknown or a sale outruns the purchases).
+        BigDecimal[] remaining = new BigDecimal[rows.size()];
+        BigDecimal[] realised = new BigDecimal[rows.size()];
+        for (int i = 0; i < rows.size(); i++) {
+            Row r = rows.get(i);
+            if (r.kind() == Kind.BUY) {
+                remaining[i] = r.unitsKnown();
+                realised[i] = r.unitsKnown() == null ? null : BigDecimal.ZERO;
+                continue;
+            }
+            BigDecimal soldUnits = r.unitsKnown();
+            if (soldUnits == null || soldUnits.signum() <= 0) continue;
+            BigDecimal left = soldUnits, cost = BigDecimal.ZERO;
+            for (int j = 0; j < i && left.signum() > 0; j++) {
+                if (remaining[j] == null || remaining[j].signum() <= 0) continue;
+                BigDecimal alloc = remaining[j].min(left);
+                BigDecimal allocCost = rows.get(j).amount().multiply(alloc).divide(rows.get(j).unitsKnown(), 10, RoundingMode.HALF_UP);
+                BigDecimal allocProceeds = r.amount().multiply(alloc).divide(soldUnits, 10, RoundingMode.HALF_UP);
+                realised[j] = realised[j].add(allocProceeds.subtract(allocCost));
+                cost = cost.add(allocCost);
+                remaining[j] = remaining[j].subtract(alloc);
+                left = left.subtract(alloc);
+            }
+            if (left.signum() == 0) realised[i] = r.amount().subtract(cost);
+        }
         List<LotView> lots = new ArrayList<>();
-        Map<Integer, List<Row>> byYear = new TreeMap<>();
+        Map<Integer, List<Integer>> byYear = new TreeMap<>();
         BigDecimal bought = BigDecimal.ZERO;
-        for (Row r : rows) {
+        for (int i = 0; i < rows.size(); i++) {
+            Row r = rows.get(i);
             BigDecimal value = null, gain = null, gainPct = null, yearly = null;
             BigDecimal u = r.unitsKnown();
             if (r.kind() == Kind.BUY) {
                 bought = bought.add(r.amount());
-                byYear.computeIfAbsent(r.date().getYear(), k -> new ArrayList<>()).add(r);
+                byYear.computeIfAbsent(r.date().getYear(), k -> new ArrayList<>()).add(i);
                 if (u != null && price != null) {
-                    value = u.multiply(price).setScale(2, RoundingMode.HALF_UP);
-                    gain = value.subtract(r.amount());
-                    gainPct = gain.multiply(BigDecimal.valueOf(100)).divide(r.amount(), 2, RoundingMode.HALF_UP);
-                    yearly = cagr(r.amount(), value, r.date(), today);
+                    BigDecimal remainingCost = remainingCost(r, remaining[i]);
+                    value = remaining[i].multiply(price).setScale(2, RoundingMode.HALF_UP);
+                    gain = value.subtract(remainingCost);
+                    gainPct = remainingCost.signum() > 0
+                            ? gain.multiply(BigDecimal.valueOf(100)).divide(remainingCost, 2, RoundingMode.HALF_UP) : null;
+                    yearly = cagr(remainingCost, value, r.date(), today);
                 }
             }
             lots.add(new LotView(r.id(), r.date(), r.kind(), r.amount(), u, r.price() != null ? r.price()
-                    : u != null ? r.amount().divide(u, 4, RoundingMode.HALF_UP) : null, r.source(), r.note(), value, gain, gainPct, yearly));
+                    : u != null ? r.amount().divide(u, 4, RoundingMode.HALF_UP) : null, r.source(), r.note(), value, gain, gainPct, yearly,
+                    r.kind() == Kind.BUY ? remaining[i] : null,
+                    realised[i] == null ? null : realised[i].setScale(2, RoundingMode.HALF_UP)));
         }
         List<YearView> years = new ArrayList<>();
         byYear.forEach((year, list) -> {
-            BigDecimal invested = list.stream().map(Row::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
-            boolean allUnits = price != null && list.stream().allMatch(r -> r.unitsKnown() != null);
-            BigDecimal value = allUnits ? list.stream().map(r -> r.unitsKnown().multiply(price)).reduce(BigDecimal.ZERO, BigDecimal::add).setScale(2, RoundingMode.HALF_UP) : null;
+            // only the money still in from that year: sold units (FIFO, above) are off both sides
+            BigDecimal invested = list.stream().map(i -> remainingCost(rows.get(i), remaining[i]))
+                    .reduce(BigDecimal.ZERO, BigDecimal::add).setScale(2, RoundingMode.HALF_UP);
+            boolean allUnits = price != null && list.stream().allMatch(i -> rows.get(i).unitsKnown() != null);
+            BigDecimal value = allUnits ? list.stream().map(i -> remaining[i].multiply(price))
+                    .reduce(BigDecimal.ZERO, BigDecimal::add).setScale(2, RoundingMode.HALF_UP) : null;
             BigDecimal yearly = null;
-            if (value != null) {
+            if (value != null && value.signum() > 0) {
                 List<Xirr.Flow> flows = new ArrayList<>();
-                list.forEach(r -> flows.add(new Xirr.Flow(r.date(), r.amount().negate())));
+                list.forEach(i -> {
+                    BigDecimal cost = remainingCost(rows.get(i), remaining[i]);
+                    if (cost.signum() > 0) flows.add(new Xirr.Flow(rows.get(i).date(), cost.negate()));
+                });
                 flows.add(new Xirr.Flow(today, value));
                 yearly = Xirr.percent(flows);
             }
@@ -134,11 +178,19 @@ public class LotService {
                 lots, years, xirr, bought, h.getInvestedAmount(), coverage);
     }
 
+    /** Cost of the units of a purchase still held; the whole amount when its units (so any sale of it) are unknown. */
+    private static BigDecimal remainingCost(Row r, BigDecimal remainingUnits) {
+        BigDecimal u = r.unitsKnown();
+        if (u == null || remainingUnits == null) return r.amount();
+        return r.amount().multiply(remainingUnits).divide(u, 2, RoundingMode.HALF_UP);
+    }
+
     /** The return per year that turns {@code paid} on {@code from} into {@code now} today. Null under a month. */
     static BigDecimal cagr(BigDecimal paid, BigDecimal now, LocalDate from, LocalDate today) {
         long days = ChronoUnit.DAYS.between(from, today);
         if (days < Xirr.MIN_DAYS || paid.signum() <= 0 || now.signum() <= 0) return null;
         double r = Math.pow(now.doubleValue() / paid.doubleValue(), 365.0 / days) - 1;
+        if (days < 365 && Math.abs(r * 100) > 200) return null; // same guard as Xirr: don't annualise noise
         return BigDecimal.valueOf(r * 100).setScale(2, RoundingMode.HALF_UP);
     }
 

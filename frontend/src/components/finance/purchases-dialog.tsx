@@ -19,6 +19,7 @@ import { AmountInput } from "@/components/ui/amount-input";
 type Lot = {
   id: string; date: string; kind: "BUY" | "SELL"; amount: number; units: number | null; price: number | null; source: "MANUAL" | "SIP"; note: string | null;
   valueToday: number | null; gain: number | null; gainPct: number | null; yearlyReturn: number | null;
+  remainingUnits: number | null; realisedGain: number | null;
 };
 type Year = { year: number; invested: number; valueToday: number | null; gain: number | null; yearlyReturn: number | null; purchases: number };
 type LotsView = {
@@ -33,7 +34,7 @@ const blank = (): Draft => ({ date: "", kind: "BUY", amount: "", units: "", pric
 
 function Pct({ v }: { v: number | null }) {
   if (v == null) return <span className="text-ink-3">—</span>;
-  return <span className={cn("num font-semibold", v >= 0 ? "text-in" : "text-out")}>{v >= 0 ? "+" : ""}{v}%</span>;
+  return <span className={cn("num font-semibold", v >= 0 ? "text-in" : "text-out")}>{v >= 0 ? "+" : ""}{v.toFixed(2)}%</span>;
 }
 
 /**
@@ -91,6 +92,7 @@ export function PurchasesDialog({ holding, open, onOpenChange }: { holding: Hold
                 : <span className="text-ink-2">Add purchases to see your XIRR.</span>}
               {v.currentPrice != null && <span className="text-xs text-ink-3">Valued at ₹{v.currentPrice}{v.priceDate ? ` (${day(v.priceDate)})` : ""}</span>}
               {v.coverageNote && <span className="basis-full text-xs text-marigold-ink">{v.coverageNote}</span>}
+              <span className="basis-full text-xs text-ink-3">XIRR covers this holding as it stands today (current holdings only). Redemptions and IDCW payouts count only if you add them as sales below, and a fully redeemed holding shows no XIRR.</span>
             </div>
 
             {v.years.length > 0 && (
@@ -116,7 +118,7 @@ export function PurchasesDialog({ holding, open, onOpenChange }: { holding: Hold
                     </tbody>
                   </table>
                 </div>
-                <p className="mt-1 text-xs text-ink-3">How the money you put in each year has done since, at today&apos;s price. Needs units (or price) for each purchase.</p>
+                <p className="mt-1 text-xs text-ink-3">How the money you put in each year and still hold has done since, at today&apos;s price. Sales are taken off the oldest purchases first. Needs units (or price) for each purchase.</p>
               </section>
             )}
 
@@ -135,8 +137,14 @@ export function PurchasesDialog({ holding, open, onOpenChange }: { holding: Hold
                         <tr key={l.id}>
                           <td className="px-3 py-2">{day(l.date)} <span className={cn("ml-1 rounded px-1 text-[10px] font-semibold", l.kind === "SELL" ? "bg-out/10 text-out" : "bg-surface-2 text-ink-3")}>{l.kind === "SELL" ? "SOLD" : l.source === "SIP" ? "SIP" : "BUY"}</span></td>
                           <td className="num px-3 py-2 text-right">{inr(l.amount)}</td>
-                          <td className="num px-3 py-2 text-right text-xs text-ink-2">{l.units != null ? `${+Number(l.units).toFixed(3)}` : "—"}{l.price != null ? ` @ ₹${+Number(l.price).toFixed(2)}` : ""}</td>
-                          <td className="px-3 py-2 text-right">{l.valueToday != null ? <><span className="num">{inr(l.valueToday)}</span><br /><Gain value={l.gain} pct={l.gainPct} /></> : <span className="text-ink-3">—</span>}</td>
+                          <td className="num px-3 py-2 text-right text-xs text-ink-2">{l.units != null ? (l.remainingUnits != null && l.remainingUnits < l.units ? `${+Number(l.remainingUnits).toFixed(3)} of ${+Number(l.units).toFixed(3)} left` : `${+Number(l.units).toFixed(3)}`) : "—"}{l.price != null ? ` @ ₹${+Number(l.price).toFixed(2)}` : ""}</td>
+                          <td className="px-3 py-2 text-right">{l.kind === "SELL"
+                            ? (l.realisedGain != null ? <span className="text-xs text-ink-3">realised <Gain value={l.realisedGain} pct={null} /></span> : <span className="text-ink-3">—</span>)
+                            : l.remainingUnits === 0
+                              ? <span className="text-xs text-ink-3">Sold{l.realisedGain != null && <> · realised <Gain value={l.realisedGain} pct={null} /></>}</span>
+                              : l.valueToday != null
+                                ? <><span className="num">{inr(l.valueToday)}</span><br /><Gain value={l.gain} pct={l.gainPct} />{l.remainingUnits != null && l.units != null && l.remainingUnits < l.units && l.realisedGain != null && <><br /><span className="text-xs text-ink-3">realised <Gain value={l.realisedGain} pct={null} /></span></>}</>
+                                : <span className="text-ink-3">—</span>}</td>
                           <td className="px-3 py-2 text-right"><Pct v={l.yearlyReturn} /></td>
                           <td className="px-1 text-right">{l.source === "MANUAL" && (
                             <button type="button" className="rounded p-1 text-ink-3 hover:bg-surface-2 hover:text-out" aria-label={`Delete purchase on ${day(l.date)}`} onClick={() => remove(l)}><Trash2 className="size-4" /></button>
@@ -167,7 +175,7 @@ export function PurchasesDialog({ holding, open, onOpenChange }: { holding: Hold
               <button type="button" className="mt-2 inline-flex items-center gap-1 text-sm font-medium text-peacock hover:underline" onClick={() => setDrafts([...drafts, blank()])}>
                 <Plus className="size-4" /> Another row
               </button>
-              <p className="mt-2 text-xs text-ink-3">Amount alone is enough for XIRR; add units or price per unit to see how each purchase has done. Your account statement or the fund&apos;s CAS lists these.</p>
+              <p className="mt-2 text-xs text-ink-3">Amount alone is enough for XIRR; add units or price per unit to see how each purchase has done. Your account statement or the fund&apos;s CAS lists these. Don&apos;t add SIP instalments Arth already shows above — they&apos;d be counted twice.</p>
               <label className="mt-3 flex items-start gap-2 text-sm">
                 <input type="checkbox" className="mt-1" checked={setTotals} onChange={(e) => setSetTotals(e.target.checked)} />
                 <span>These are all my purchases: set the units, amount put in and start date from them</span>

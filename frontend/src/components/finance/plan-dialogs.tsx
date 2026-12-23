@@ -58,8 +58,10 @@ export function PlanDialog({ holding: given, holdings = [], kind: wanted, plan, 
   const total = Number(f.amount || 0) + Number(f.employerAmount || 0);
 
   async function save() {
-    setBusy(true);
     if (!holding) return;
+    if (!(Number(f.amount) > 0)) { toast.error(`Enter a ${kind === "SIP" ? "SIP" : "contribution"} amount above ₹0.`); return; }
+    if (f.employerAmount && Number(f.employerAmount) < 0) { toast.error("Employer's contribution can't be negative."); return; }
+    setBusy(true);
     const body = {
       holdingId: holding.id, kind, amount: f.amount || null, employerAmount: f.employerAmount || "0", dayOfMonth: Number(f.dayOfMonth),
       accountId: f.accountId || null, endDate: f.endDate || null, version: plan?.version,
@@ -132,7 +134,7 @@ export function PlanDialog({ holding: given, holdings = [], kind: wanted, plan, 
             ? "The units you entered should already include your past SIPs: Arth adds SIPs from the next date on. If the date falls on a weekend or market holiday, units come at the next working day's NAV (as your fund house does)."
             : "The balance you entered should already include past contributions: Arth adds them from the next date on."}
         </p>
-        <Button className="mt-4 w-full" disabled={busy || !f.amount || !holding} onClick={save}>{plan ? "Save changes" : kind === "SIP" ? "Add SIP" : "Add monthly contribution"}</Button>
+        <Button className="mt-4 w-full" disabled={busy || !(Number(f.amount) > 0) || !holding} onClick={save}>{plan ? "Save changes" : kind === "SIP" ? "Add SIP" : "Add monthly contribution"}</Button>
       </DialogContent>
     </Dialog>
   );
@@ -143,20 +145,39 @@ export function PfDialog({ owner = "SELF", open, onOpenChange }: { owner?: Holdi
   const invalidate = useInvalidateWealth();
   const [f, setF] = useState({ name: "EPF", balance: "", amount: "", employerAmount: "", dayOfMonth: "1" });
   const [busy, setBusy] = useState(false);
+  // If the holding was created but the contribution plan failed, retry reuses it instead of duplicating the PF.
+  const [createdId, setCreatedId] = useState<string | null>(null);
+  const [partialError, setPartialError] = useState<string | null>(null);
   const set = (p: Partial<typeof f>) => setF({ ...f, ...p });
 
   async function save() {
+    if (!createdId && !(Number(f.balance) > 0)) { toast.error("Enter today's PF balance (more than ₹0)."); return; }
+    if (f.amount && !(Number(f.amount) > 0)) { toast.error("Monthly contribution must be more than ₹0, or leave it empty."); return; }
+    if (f.employerAmount && Number(f.employerAmount) < 0) { toast.error("Employer's contribution can't be negative."); return; }
     setBusy(true);
+    setPartialError(null);
+    let holdingId = createdId;
     try {
-      const h = await api.post<Holding>("/networth/holdings", { assetClass: "EPF", name: f.name || "EPF", manualValue: f.balance, investedAmount: f.balance, owner });
+      if (!holdingId) {
+        const h = await api.post<Holding>("/networth/holdings", { assetClass: "EPF", name: f.name.trim() || "EPF", manualValue: f.balance, investedAmount: f.balance, owner });
+        holdingId = h.id;
+        setCreatedId(h.id);
+      }
       if (f.amount) {
-        await api.post("/networth/plans", { holdingId: h.id, kind: "CONTRIBUTION", amount: f.amount, employerAmount: f.employerAmount || "0", dayOfMonth: Number(f.dayOfMonth) });
+        await api.post("/networth/plans", { holdingId, kind: "CONTRIBUTION", amount: f.amount, employerAmount: f.employerAmount || "0", dayOfMonth: Number(f.dayOfMonth) });
       }
       invalidate();
       toast.success(owner === "PARENTS" ? "PF added to parents' investments" : "PF added to your investments and net worth");
       onOpenChange(false);
     } catch (e) {
-      toast.error(err(e));
+      if (holdingId) {
+        // Holding exists; only the monthly contribution failed. Retrying reuses it — no duplicate PF.
+        invalidate();
+        setPartialError(`Your PF holding was created, but the monthly contribution couldn't be saved (${err(e)}). Fix it and tap Retry — retrying reuses the PF already created, so it won't duplicate.`);
+        toast.error("PF created, but the monthly contribution failed. Retry won't duplicate it.");
+      } else {
+        toast.error(err(e));
+      }
     } finally {
       setBusy(false);
     }
@@ -188,7 +209,10 @@ export function PfDialog({ owner = "SELF", open, onOpenChange }: { owner?: Holdi
         <p className="mt-4 rounded-2xl bg-surface-2 p-3 text-xs text-ink-2">
           Interest at 8.25% a year (EPFO rate) is added automatically: worked out monthly and credited into the balance each March. Change the rate in Edit if yours differs.
         </p>
-        <Button className="mt-4 w-full" disabled={busy || !f.balance} onClick={save}>Add PF</Button>
+        {partialError && <p role="alert" className="mt-4 rounded-2xl bg-marigold-soft p-3 text-xs text-marigold-ink">{partialError}</p>}
+        <Button className="mt-4 w-full" disabled={busy || (!createdId && !(Number(f.balance) > 0))} onClick={save}>
+          {busy ? "Saving…" : createdId ? "Retry monthly contribution" : "Add PF"}
+        </Button>
       </DialogContent>
     </Dialog>
   );
