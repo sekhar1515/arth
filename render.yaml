@@ -37,9 +37,10 @@ services:
         value: "false"
       - key: API_DOCS_ENABLED
         value: "false"
-      # open, invite (also set REGISTRATION_INVITE_CODE) or closed
+      # Invite-only on a public server: set REGISTRATION_INVITE_CODE below to a code only your
+      # family/friends know. (open = anyone can sign up, closed = no new accounts.)
       - key: REGISTRATION_MODE
-        value: open
+        value: invite
       - key: REGISTRATION_INVITE_CODE
         sync: false
       # Requests reach the API through Vercel, so allow a little headroom per address

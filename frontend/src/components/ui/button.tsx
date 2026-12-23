@@ -16,10 +16,10 @@ const buttonVariants = cva(
         danger: "bg-out text-white hover:brightness-110",
       },
       size: {
-        sm: "h-8 px-3 text-[13px]",
+        sm: "min-h-10 px-3.5 text-[13px]",
         md: "h-10 px-4",
         lg: "h-12 px-6 text-base",
-        icon: "h-9 w-9",
+        icon: "h-10 w-10",
       },
     },
     defaultVariants: { variant: "primary", size: "md" },

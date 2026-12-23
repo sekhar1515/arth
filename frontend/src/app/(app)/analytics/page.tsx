@@ -1,13 +1,13 @@
 "use client";
 
-import { AlertTriangle, ArrowDownRight, ArrowUpRight, ChevronLeft, ChevronRight, Lightbulb, Sparkles } from "lucide-react";
+import { AlertTriangle, ArrowDownRight, ArrowUpRight, BarChart3, ChevronLeft, ChevronRight, Lightbulb, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { PageHeader } from "@/components/layout/app-shell";
 import { Stat } from "@/components/finance/meter";
 import { Button } from "@/components/ui/button";
-import { ErrorState, Panel, Skeleton } from "@/components/ui/states";
+import { EmptyState, ErrorState, Panel, Skeleton } from "@/components/ui/states";
 import { useAnalytics } from "@/hooks/planning";
 import { inr, inrCompact, isoDay } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -51,6 +51,9 @@ export default function AnalyticsPage() {
   const r = useAnalytics(month);
   const d = r.data;
   const delta = d && d.previousSpending !== null ? d.spending - d.previousSpending : null;
+  const empty = !!d && d.income === 0 && d.spending === 0 && d.invested === 0
+    && d.categories.length === 0 && d.merchants.length === 0
+    && d.trend.every((t) => t.income === 0 && t.spending === 0 && t.invested === 0);
   return (
     <>
       <PageHeader title="Analytics" subtitle="A monthly look at where money came from and went, how it compares with earlier months, and anything that stands out."
@@ -61,7 +64,13 @@ export default function AnalyticsPage() {
             <Button variant="ghost" size="icon" aria-label="Next month" disabled={month >= current} onClick={() => setMonth(shift(month, 1))}><ChevronRight /></Button>
           </div>
         } />
-      {r.isError ? <ErrorState error={r.error} retry={() => r.refetch()} /> : !d ? <Skeleton className="h-96" /> : (
+      {r.isError ? <ErrorState error={r.error} retry={() => r.refetch()} /> : !d ? <Skeleton className="h-96" /> : empty ? (
+        <Panel>
+          <EmptyState icon={<BarChart3 />} title="No money movement to analyse yet"
+            body="Once transactions arrive — from a statement import or bank alerts — this page shows income, spending, categories and trends for the month."
+            action={<div className="flex flex-wrap justify-center gap-2"><Button asChild><Link href="/integrations">Import or connect alerts</Link></Button><Button asChild variant="outline"><Link href="/transactions">See transactions</Link></Button></div>} />
+        </Panel>
+      ) : (
         <div className="space-y-6">
           <div className="flex flex-wrap gap-x-10 gap-y-3">
             <Stat label="Income" value={inr(d.income)} tone="in" />

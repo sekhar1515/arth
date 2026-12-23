@@ -1,6 +1,7 @@
 package com.expensetracker.networth;
 
 import java.time.LocalDate;
+import com.expensetracker.auth.AppOwnerGuard;
 import com.expensetracker.auth.CurrentUser;
 import com.expensetracker.common.ApiException;
 import org.springframework.http.HttpStatus;
@@ -41,11 +42,12 @@ public class NetWorthController {
     private final InterestAccrualService interest;
     private final LotService lots;
     private final PortfolioHistoryService portfolioHistory;
+    private final AppOwnerGuard appOwner;
 
     public NetWorthController(NetWorthService netWorth, HoldingService holdings, LiabilityService liabilities, PriceService prices,
                               StockPriceService stockPrices, PriceRefresher refresher, ManualRefreshLimiter manualRefresh,
                               InvestmentPlanService plans, InterestAccrualService interest,
-                              LotService lots, PortfolioHistoryService portfolioHistory) {
+                              LotService lots, PortfolioHistoryService portfolioHistory, AppOwnerGuard appOwner) {
         this.netWorth = netWorth;
         this.holdings = holdings;
         this.liabilities = liabilities;
@@ -57,6 +59,7 @@ public class NetWorthController {
         this.interest = interest;
         this.lots = lots;
         this.portfolioHistory = portfolioHistory;
+        this.appOwner = appOwner;
     }
 
     @GetMapping
@@ -384,10 +387,13 @@ public class NetWorthController {
         return stockPrices.search(q);
     }
 
-    /** Upload an NSE/BSE bhavcopy yourself (CSV or zip) if the server can't reach the exchanges. */
+    /**
+     * Upload an NSE/BSE bhavcopy yourself (CSV or zip) if the server can't reach the exchanges.
+     * App owner only: the file sets shared closing prices and re-prices every user's holdings.
+     */
     @PostMapping(value = "/prices/bhavcopy", consumes = "multipart/form-data")
     public StockPriceService.RefreshResult uploadBhavcopy(@RequestPart("file") MultipartFile file) throws java.io.IOException {
-        CurrentUser.id();
+        appOwner.requireAppOwner(CurrentUser.id());
         if (file.isEmpty()) throw ApiException.badRequest("The file is empty");
         try {
             return stockPrices.loadFile(file.getBytes(), file.getOriginalFilename());

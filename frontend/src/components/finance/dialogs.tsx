@@ -1,6 +1,7 @@
 "use client";
 
 import { Plus, Trash2 } from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
 import { api, ApiError } from "@/lib/api";
@@ -133,7 +134,7 @@ export function NewCategoryDialog({ categories, kind, open, onOpenChange, onCrea
   async function create() {
     setBusy(true);
     try {
-      const c = await api.post<Category>("/categories", { name, parentId: parentId || null, kind, color, icon });
+      const c = await api.post<Category>("/categories", { name: name.trim(), parentId: parentId || null, kind, color, icon });
       await qc.invalidateQueries({ queryKey: ["categories"] });
       toast.success(`Created ${c.path}`);
       onCreated?.(c);
@@ -208,6 +209,13 @@ export function ManualTransactionDialog({ accounts, categories, open, onOpenChan
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent title={transfer ? "Move money between your accounts" : "Add a transaction"}
         description={transfer ? "Money out of one account and into another. It's a transfer, so it isn't counted as spending or income." : "For cash and anything your bank alerts or statements don't cover."} wide>
+        {active.length === 0 ? (
+          <div className="rounded-2xl bg-surface-2 p-4 text-sm">
+            <p className="font-semibold">Add an account first</p>
+            <p className="mt-1 text-ink-2">A transaction belongs to a bank account, card or cash account. Add one and this form will have somewhere to put it.</p>
+            <Button asChild className="mt-3"><Link href="/accounts">Go to Accounts</Link></Button>
+          </div>
+        ) : (<>
         <div className="mb-4 flex rounded-full bg-surface-2 p-1" role="radiogroup" aria-label="Type">
           {(["DEBIT", "CREDIT", "TRANSFER"] as const).map((d) => {
             const on = d === "TRANSFER" ? transfer : !transfer && form.direction === d;
@@ -269,7 +277,7 @@ export function ManualTransactionDialog({ accounts, categories, open, onOpenChan
         </div>
         <Button className="mt-5 w-full" disabled={!form.amount || Number(form.amount) <= 0 || !form.accountId || create.isPending}
           onClick={() => create.mutate({
-            ...form, time: form.time ? form.time + ":00" : null, categoryId: form.categoryId || null, merchant: form.merchant || null, notes: form.notes || null,
+            ...form, time: form.time ? form.time + ":00" : null, categoryId: form.categoryId || null, merchant: form.merchant.trim() || null, notes: form.notes.trim() || null,
             paymentProvider: form.paymentProvider || null,
           }, {
             onSuccess: () => { toast.success("Transaction added"); onOpenChange(false); set({ amount: "", merchant: "", notes: "", categoryId: "" }); },
@@ -277,6 +285,7 @@ export function ManualTransactionDialog({ accounts, categories, open, onOpenChan
           })}>
           Add transaction
         </Button>
+        </>)}
         </>)}
       </DialogContent>
     </Dialog>

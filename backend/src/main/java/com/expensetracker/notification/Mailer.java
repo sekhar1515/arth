@@ -42,7 +42,8 @@ public class Mailer {
         if (available()) {
             log.info("E-mail enabled via {} from {}; links point to {}", providerName(), settings.from(), settings.appUrl());
         } else {
-            log.warn("E-mail disabled (missing {}); password reset links will be written to this log instead of being sent. "
+            log.warn("E-mail disabled (missing {}); password reset e-mail won't work until it's configured "
+                    + "(reset links are never written to this log). "
                     + "Set BREVO_API_KEY (recommended on Render) or SPRING_MAIL_HOST, plus MAIL_FROM and PUBLIC_URL.", String.join(", ", missingConfig()));
         }
     }

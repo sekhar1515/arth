@@ -41,7 +41,7 @@ export default function LoginPage() {
         setNeedCode(true);
         setError(null);
       } else {
-        setError(err instanceof ApiError ? err.message : "Couldn't reach the server. Check that the API is running.");
+        setError(err instanceof ApiError ? err.message : "Couldn't reach Arth. Check your connection and try again in a moment — the server may be waking up.");
       }
       setBusy(false);
     }
@@ -86,6 +86,11 @@ export default function LoginPage() {
         <Link href="/register" className="font-semibold text-peacock hover:underline">
           Create an account
         </Link>
+      </p>
+      <p className="mt-4 text-sm text-ink-3">
+        <Link href="/privacy" className="hover:underline">Privacy</Link>
+        {" · "}
+        <Link href="/terms" className="hover:underline">Terms</Link>
       </p>
     </div>
   );

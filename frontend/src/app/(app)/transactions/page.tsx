@@ -1,6 +1,7 @@
 "use client";
 
-import { CheckSquare, Download, ListOrdered, Plus, Search, Trash2, X } from "lucide-react";
+import { CheckSquare, Download, Landmark, ListOrdered, Plus, Search, Trash2, X } from "lucide-react";
+import Link from "next/link";
 import { toast } from "sonner";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
@@ -13,7 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import { EmptyState, ErrorState, Skeleton } from "@/components/ui/states";
 import { useAccounts, useCategories, useInvalidateMoney, useTransactions } from "@/hooks/queries";
-import { api, ApiError, qs } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 import { inr, UPI_APPS } from "@/lib/format";
 import type { DeleteResult, Transaction } from "@/types/api";
 
@@ -45,6 +46,7 @@ function TransactionsInner() {
   const [page, setPage] = useState(0);
   const [open, setOpen] = useState<Transaction | null>(null);
   const [adding, setAdding] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const debouncedQ = useDebounced(q);
   const effective = useMemo(() => ({ ...filters, q: debouncedQ, page, size: 50 }), [filters, debouncedQ, page]);
   const txns = useTransactions(effective);
@@ -80,7 +82,26 @@ function TransactionsInner() {
       setDeleting(false);
     }
   }
+  async function exportCsv() {
+    setExporting(true);
+    try {
+      // Pass every active filter, so the file matches what is on screen.
+      await api.download("/transactions/export.csv", {
+        from: filters.from, to: filters.to, accountId: filters.accountId, categoryId: filters.categoryId,
+        merchantId: filters.merchantId, q: debouncedQ || undefined, direction: filters.direction,
+        paymentMethod: filters.paymentMethod, provider: filters.provider,
+        categorisationStatus: filters.categorisationStatus,
+      }, "arth-transactions.csv");
+      toast.success("Transactions CSV downloaded");
+    } catch (e) {
+      toast.error(e instanceof ApiError ? e.message : "Couldn't download the CSV. Try again.");
+    } finally {
+      setExporting(false);
+    }
+  }
   const data = txns.data;
+  const hasFilters = Object.values(filters).some(Boolean) || Boolean(q);
+  const noAccounts = accounts.data !== undefined && accounts.data.filter((a) => !a.archived).length === 0;
   const pageOut = data?.content.filter((t) => t.direction === "DEBIT" && t.kind === "EXPENSE" && t.duplicateStatus === "NONE").reduce((a, t) => a + t.amount, 0) ?? 0;
 
   return (
@@ -90,10 +111,8 @@ function TransactionsInner() {
         subtitle={data ? `${data.totalElements.toLocaleString("en-IN")} transactions match` : undefined}
         actions={
           <>
-            <Button variant="outline" size="sm" asChild>
-              <a href={`/api/transactions/export.csv${qs({ from: filters.from, to: filters.to, accountId: filters.accountId, categoryId: filters.categoryId })}`}>
-                <Download /> Export CSV
-              </a>
+            <Button variant="outline" size="sm" onClick={exportCsv} disabled={exporting}>
+              <Download /> {exporting ? "Preparing…" : "Export CSV"}
             </Button>
             <Button size="sm" onClick={() => setAdding(true)} disabled={!accounts.data}><Plus /> Add transaction</Button>
           </>
@@ -145,8 +164,17 @@ function TransactionsInner() {
         <Skeleton className="h-96" />
       ) : data.content.length === 0 ? (
         <div className="rounded-3xl border border-line bg-surface">
-          <EmptyState icon={<ListOrdered />} title={Object.values(filters).some(Boolean) || q ? "Nothing matches these filters" : "No transactions yet"}
-            body={Object.values(filters).some(Boolean) || q ? "Try a wider date range or clear a filter." : "Import a bank statement or connect SMS alerts from Integrations."} />
+          {noAccounts && !hasFilters ? (
+            <EmptyState icon={<Landmark />} title="Add an account first"
+              body="Transactions belong to a bank account or card. Add one, then import a statement or connect bank alerts and they'll appear here."
+              action={<Button asChild><Link href="/accounts"><Plus /> Add account</Link></Button>} />
+          ) : (
+            <EmptyState icon={<ListOrdered />} title={hasFilters ? "Nothing matches these filters" : "No transactions yet"}
+              body={hasFilters ? "Try a wider date range or clear the filters." : "Import a bank statement or connect SMS alerts from Integrations, or add a cash transaction yourself."}
+              action={hasFilters
+                ? <Button variant="outline" onClick={() => { setFilters({}); setQ(""); setPage(0); }}>Clear filters</Button>
+                : <div className="flex flex-wrap justify-center gap-2"><Button asChild><Link href="/integrations">Import or connect alerts</Link></Button><Button variant="outline" onClick={() => setAdding(true)} disabled={!accounts.data}><Plus /> Add transaction</Button></div>} />
+          )}
         </div>
       ) : (
         <>

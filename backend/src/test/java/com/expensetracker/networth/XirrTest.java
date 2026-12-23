@@ -41,4 +41,40 @@ class XirrTest {
         assertNull(Xirr.percent(List.of(f("2025-01-01", "-100"))));
         assertNull(Xirr.percent(List.of(f("2025-01-01", "100"), f("2026-01-01", "120"))), "needs money in and value out");
     }
+
+    @Test
+    void shortPeriodExtremesAreSuppressed() {
+        // doubling in six months annualises past 300%: inside a year, beyond ±200% says nothing
+        assertNull(Xirr.percent(List.of(f("2025-01-01", "-100000"), f("2025-07-02", "200000"))));
+        assertNull(Xirr.percent(List.of(f("2025-01-01", "-100000"), f("2025-03-02", "1000"))), "a near wipeout in 60 days");
+        // the same tripling over a full year is exactly 200% and is shown; a day less and it is suppressed
+        assertEquals(new BigDecimal("200.00"), Xirr.percent(List.of(f("2025-01-01", "-100000"), f("2026-01-01", "300000"))));
+        assertNull(Xirr.percent(List.of(f("2025-01-01", "-100000"), f("2025-12-31", "300000"))));
+        // modest short-period returns still show, from the 30-day minimum span up
+        assertEquals(new BigDecimal("27.24"), Xirr.percent(List.of(f("2025-01-01", "-100000"), f("2025-01-31", "102000"))));
+        assertNull(Xirr.percent(List.of(f("2025-01-01", "-100000"), f("2025-01-30", "102000"))), "29 days");
+    }
+
+    @Test
+    void solverBounds() {
+        // 100x in a year is 9,900%, inside the 10,000% cap; 200x is beyond it and reported as unknown
+        assertEquals(new BigDecimal("9900.00"), Xirr.percent(List.of(f("2025-01-01", "-100"), f("2026-01-01", "10000"))));
+        assertNull(Xirr.percent(List.of(f("2025-01-01", "-100"), f("2026-01-01", "20000"))));
+        // deep losses: -99.9% solves, beyond -99.99% does not
+        assertEquals(new BigDecimal("-99.90"), Xirr.percent(List.of(f("2025-01-01", "-100000"), f("2026-01-01", "100"))));
+        assertNull(Xirr.percent(List.of(f("2025-01-01", "-1000000"), f("2026-01-01", "10"))));
+        assertEquals(new BigDecimal("-50.00"), Xirr.percent(List.of(f("2025-01-01", "-100000"), f("2026-01-01", "50000"))));
+    }
+
+    @Test
+    void sameDayUnsortedAndZeroFlows() {
+        assertNull(Xirr.percent(List.of(f("2025-01-01", "-100000"), f("2025-01-01", "110000"))), "same day: no span");
+        assertEquals(new BigDecimal("10.00"), Xirr.percent(List.of(f("2026-01-01", "110000"), f("2025-01-01", "-100000"))),
+                "order doesn't matter");
+        // a zero flow a year later must not stretch a 10-day span past the minimum
+        assertNull(Xirr.percent(List.of(f("2025-01-01", "-100000"), f("2025-01-11", "101000"), f("2026-01-01", "0"))));
+        assertNull(Xirr.percent(List.of(f("2025-01-01", "0"), f("2026-01-01", "0"))));
+        assertNull(Xirr.percent(List.of()));
+        assertNull(Xirr.percent(null));
+    }
 }

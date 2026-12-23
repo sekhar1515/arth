@@ -13,6 +13,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.net.URI;
@@ -305,10 +306,30 @@ public class StockPriceService {
         return Optional.empty();
     }
 
+    /** A real bhavcopy CSV is a few MB; anything past this is a zip bomb or the wrong file. */
+    static final int MAX_UNZIPPED_BYTES = 50 * 1024 * 1024;
+
     private static String unzip(byte[] zip) throws IOException {
+        return unzip(zip, MAX_UNZIPPED_BYTES);
+    }
+
+    /** Reads the first zip entry as text, refusing to decompress more than {@code maxBytes}. */
+    static String unzip(byte[] zip, int maxBytes) throws IOException {
         try (ZipInputStream in = new ZipInputStream(new ByteArrayInputStream(zip))) {
             if (in.getNextEntry() == null) throw new IOException("empty zip");
-            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buffer = new byte[8192];
+            long total = 0;
+            int read;
+            while ((read = in.read(buffer)) != -1) {
+                total += read;
+                if (total > maxBytes) {
+                    throw new IllegalArgumentException(
+                            "The unzipped file is larger than " + (maxBytes / (1024 * 1024)) + " MB, so it isn't a bhavcopy. Upload the exchange's daily file as downloaded.");
+                }
+                out.write(buffer, 0, read);
+            }
+            return out.toString(StandardCharsets.UTF_8);
         }
     }
 

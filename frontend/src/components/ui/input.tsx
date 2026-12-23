@@ -5,7 +5,7 @@ export const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttribute
   <input
     ref={ref}
     className={cn(
-      "h-10 w-full rounded-xl border border-line bg-surface px-3 text-sm text-ink placeholder:text-ink-3 focus:border-peacock-2 focus:outline-none focus:ring-2 focus:ring-peacock-2/25 disabled:opacity-60",
+      "min-h-11 w-full rounded-xl border border-line bg-surface px-3 text-base text-ink placeholder:text-ink-3 sm:min-h-10 sm:text-sm focus:border-peacock-2 focus:outline-none focus:ring-2 focus:ring-peacock-2/25 disabled:opacity-60",
       className,
     )}
     {...props}
@@ -17,7 +17,7 @@ export const Select = React.forwardRef<HTMLSelectElement, React.SelectHTMLAttrib
   <select
     ref={ref}
     className={cn(
-      "h-10 w-full appearance-none rounded-xl border border-line bg-surface bg-[length:16px] bg-[right_10px_center] bg-no-repeat pl-3 pr-8 text-sm text-ink focus:border-peacock-2 focus:outline-none focus:ring-2 focus:ring-peacock-2/25",
+      "min-h-11 w-full appearance-none rounded-xl border border-line bg-surface bg-[length:16px] bg-[right_10px_center] bg-no-repeat pl-3 pr-8 text-base text-ink sm:min-h-10 sm:text-sm focus:border-peacock-2 focus:outline-none focus:ring-2 focus:ring-peacock-2/25",
       "bg-[url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%237c8f94' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")]",
       className,
     )}

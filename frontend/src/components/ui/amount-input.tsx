@@ -104,14 +104,14 @@ export const AmountInput = React.forwardRef<HTMLInputElement, Props>(function Am
           onKeyDown?.(e);
         }}
         className={cn(
-          "h-10 w-full rounded-xl border border-line bg-surface pl-3 pr-10 text-sm text-ink placeholder:text-ink-3 focus:border-peacock-2 focus:outline-none focus:ring-2 focus:ring-peacock-2/25 disabled:opacity-60",
+          "min-h-11 w-full rounded-xl border border-line bg-surface pl-3 pr-10 text-base text-ink placeholder:text-ink-3 sm:min-h-10 sm:text-sm focus:border-peacock-2 focus:outline-none focus:ring-2 focus:ring-peacock-2/25 disabled:opacity-60",
           className,
         )}
         {...rest}
       />
       <button type="button" tabIndex={-1} disabled={disabled} aria-label="Calculator" aria-expanded={pad} title="Calculator"
         onMouseDown={(e) => e.preventDefault()} onClick={() => { setPad((p) => !p); inner.current?.focus(); }}
-        className={cn("absolute right-1.5 top-1/2 grid size-7 -translate-y-1/2 place-items-center rounded-lg text-ink-3 hover:bg-surface-2 hover:text-ink [&_svg]:size-4",
+        className={cn("absolute right-0.5 top-1/2 grid size-10 -translate-y-1/2 place-items-center rounded-lg text-ink-3 hover:bg-surface-2 hover:text-ink [&_svg]:size-4",
           pad && "bg-surface-2 text-peacock")}>
         <Calculator />
       </button>

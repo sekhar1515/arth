@@ -68,7 +68,9 @@ app:
     # E-mail is off unless MAIL_FROM, a valid PUBLIC_URL, and either BREVO_API_KEY or SPRING_MAIL_HOST are set.
     brevo-api-key: ${BREVO_API_KEY:}
   registration:
-    # open (anyone can sign up), invite (needs the code below) or closed
+    # open (anyone can sign up), invite (needs the code below) or closed.
+    # Default is open for local development/tests only; production must set REGISTRATION_MODE=invite
+    # (render.yaml does) or closed — see deploy/FREE_HOSTING.md rollout checklist.
     mode: ${REGISTRATION_MODE:open}
     invite-code: ${REGISTRATION_INVITE_CODE:}
     max-per-hour: ${REGISTRATION_MAX_PER_HOUR:5}

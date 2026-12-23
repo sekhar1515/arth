@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Panel } from "@/components/ui/states";
+import { ErrorState, Panel, Skeleton } from "@/components/ui/states";
 import { useNotificationPrefs } from "@/hooks/planning";
 import { api, ApiError } from "@/lib/api";
 import type { NotificationPrefs } from "@/types/api";
@@ -48,7 +48,18 @@ export function NotificationSettings() {
     if (p === "granted") save({ browserEnabled: true });
   }
 
-  if (!draft) return null;
+  if (prefs.isError) return (
+    <Panel title="Notifications">
+      <div id="notifications" className="-mt-20 pt-20" />
+      <ErrorState error={prefs.error} retry={() => prefs.refetch()} />
+    </Panel>
+  );
+  if (!draft) return (
+    <Panel title="Notifications">
+      <div id="notifications" className="-mt-20 pt-20" />
+      <Skeleton className="h-40" />
+    </Panel>
+  );
   return (
     <Panel title="Notifications">
       <div id="notifications" className="-mt-20 pt-20" />
@@ -67,7 +78,11 @@ export function NotificationSettings() {
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <span>Large payment means</span>
           <Input className="w-32" inputMode="decimal" defaultValue={String(draft.largeTxnThreshold)} aria-label="Large payment amount"
-            onBlur={(e) => { const v = Number(e.target.value); if (v > 0 && v !== draft.largeTxnThreshold) save({ largeTxnThreshold: v }); }} />
+            onBlur={(e) => {
+              const v = Number(e.target.value);
+              if (!(v > 0)) { toast.error("Enter an amount above ₹0 for large payments."); e.target.value = String(draft.largeTxnThreshold); }
+              else if (v !== draft.largeTxnThreshold) save({ largeTxnThreshold: v });
+            }} />
           <span>rupees or more</span>
         </div>
         <div className="grid gap-3 border-t border-line pt-4 sm:grid-cols-2">

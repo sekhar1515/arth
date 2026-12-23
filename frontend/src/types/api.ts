@@ -327,6 +327,7 @@ export interface NetWorthGroup {
   dayChangePct: number | null;
   xirr: number | null;
   xirrCount: number;
+  xirrEstimated?: boolean;
 }
 
 export interface NetWorthSummary {
@@ -350,6 +351,7 @@ export interface NetWorthSummary {
   sinceStart: { since: string; amount: number; pct: number | null } | null;
   holdingsXirr: number | null;
   holdingsXirrCount: number;
+  holdingsXirrEstimated?: boolean;
   holdingsCount: number;
 }
 

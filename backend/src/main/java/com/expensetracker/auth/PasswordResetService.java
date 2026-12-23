@@ -94,9 +94,11 @@ public class PasswordResetService {
                 + link + "\n\n"
                 + "If you didn't ask for this, ignore this e-mail. Your password stays the same.";
         if (!mailer.available()) {
-            // No e-mail configured (typical for a local or personal install): the operator can pass the link on.
-            log.warn("E-mail isn't configured (missing {}), so this password reset link was not sent. Give it to the account owner only: {}",
-                    String.join(", ", mailer.missingConfig()), link);
+            // Never log the live link: anyone with log access could take over the account. Without e-mail,
+            // password reset simply doesn't work until the operator configures it (see README).
+            log.warn("Password reset requested, but e-mail isn't configured (missing {}), so no reset link was sent. "
+                    + "The link is deliberately not logged; configure e-mail for password reset to work.",
+                    String.join(", ", mailer.missingConfig()));
         } else if (!mailer.sendAccountEmail(user.getEmail(), "reset your password", body)) {
             // A provider is configured but refused/failed: say so plainly and never log the usable link.
             log.error("Password reset e-mail could not be sent via {}. Check the provider key/credentials, that MAIL_FROM is a verified sender, "

@@ -177,6 +177,7 @@ function BudgetDialog({ budget, categories, onClose }: { budget: Budget | null; 
   }, [categoryId, period, budget]);
 
   async function save() {
+    if (!(Number(amount) > 0)) { toast.error("Enter a budget limit above ₹0."); return; }
     setBusy(true);
     try {
       const body = { categoryId: categoryId || null, period, amount, rollover, alertThresholds: thresholds, version: budget?.version };
@@ -231,7 +232,7 @@ function BudgetDialog({ budget, categories, onClose }: { budget: Budget | null; 
           <Field label="Alert me at (% used)" htmlFor="b-thr" hint="Comma separated. Each alert is sent once per period.">
             <Input id="b-thr" value={thresholds} onChange={(e) => setThresholds(e.target.value)} />
           </Field>
-          <Button className="w-full" disabled={busy || !amount} onClick={save}>{budget ? "Save budget" : "Create budget"}</Button>
+          <Button className="w-full" disabled={busy || !(Number(amount) > 0)} onClick={save}>{budget ? "Save budget" : "Create budget"}</Button>
         </div>
       </DialogContent>
     </Dialog>

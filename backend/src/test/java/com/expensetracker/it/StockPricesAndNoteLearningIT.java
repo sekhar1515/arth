@@ -24,6 +24,11 @@ class StockPricesAndNoteLearningIT extends IntegrationTestBase {
         return getJson(s, "/api/transactions?q=" + search.replace(" ", "+") + "&size=5").get("content").get(0);
     }
 
+    /** Bhavcopy upload is app-owner-only (earliest account); the shared test database has many users, so backdate this one. */
+    private void makeAppOwner(Session s) {
+        plainJdbc.update("UPDATE users SET created_at = (SELECT min(created_at) FROM users) - interval '1 day' WHERE id = ?", s.userId());
+    }
+
     @Test
     void personalSheetDescriptionsAreReadAsNotes() throws Exception {
         Session s = register();
@@ -61,6 +66,7 @@ class StockPricesAndNoteLearningIT extends IntegrationTestBase {
     @Test
     void bhavcopyPricesStocksEtfsAndSgbsAndSearchFindsThem() throws Exception {
         Session s = register();
+        makeAppOwner(s);
         // added before prices exist: valued later by the bhavcopy, matched by symbol
         JsonNode infy = postJson(s, "/api/networth/holdings", Map.of("assetClass", "STOCK", "name", "Infosys", "symbol", "INFY.NS", "units", "10"), 201);
         String csv = BhavcopyParserTest.HEADER
@@ -94,6 +100,21 @@ class StockPricesAndNoteLearningIT extends IntegrationTestBase {
         for (JsonNode x : etfAfter) {
             if (x.get("id").asText().equals(etf.get("id").asText())) assertEquals("MANUAL", x.get("priceSource").asText());
         }
+    }
+
+    @Test
+    void onlyTheAppOwnerCanUploadABhavcopy() throws Exception {
+        Session owner = register();
+        makeAppOwner(owner);
+        Session other = register();
+        String csv = BhavcopyParserTest.HEADER
+                + "2026-11-16,2026-11-16,CM,NSE,STK,1594,INE009A01021,INFY,EQ,,,,,INFOSYS LIMITED,1,1,1,1145.10,1,1141.50,,1,,,1,1,1,F1,1,,,,,\n";
+        // a fresh MockMultipartFile per call: its stream is consumed by the upload
+        JsonNode refused = call(other, multipart("/api/networth/prices/bhavcopy")
+                .file(new MockMultipartFile("file", "bhav.csv", "text/csv", csv.getBytes(StandardCharsets.UTF_8))), 403);
+        assertTrue(refused.get("error").get("message").asText().contains("app owner"), refused.toString());
+        call(owner, multipart("/api/networth/prices/bhavcopy")
+                .file(new MockMultipartFile("file", "bhav.csv", "text/csv", csv.getBytes(StandardCharsets.UTF_8))), 200);
     }
 
     @Test
@@ -387,6 +408,7 @@ class StockPricesAndNoteLearningIT extends IntegrationTestBase {
     @Test
     void dayChangeComesFromThePreviousNavAndClose() throws Exception {
         Session s = register();
+        makeAppOwner(s);
         java.time.LocalDate today = java.time.LocalDate.now(com.expensetracker.common.TimeConfig.IST);
         // two NAV loads on consecutive days: the second keeps the first as the previous NAV
         priceService.loadNavFile(navFileDated(today.minusDays(1)).replace("250.0000", "240.0000"));

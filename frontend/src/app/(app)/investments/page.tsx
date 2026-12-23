@@ -121,6 +121,7 @@ function InvestmentsInner() {
     else removeHolding(item);
   }
 
+  const completelyEmpty = !!s && s.holdingsCount === 0 && groups.length === 0;
   const st = status.data;
   const hasFunds = ownHoldings.some((h) => h.assetClass === "MUTUAL_FUND");
   const hasStocks = ownHoldings.some((h) => ["STOCK", "ETF", "SGB", "BOND"].includes(h.assetClass));
@@ -134,7 +135,7 @@ function InvestmentsInner() {
           : "Mutual funds, stocks, SIPs, PF and everything else you've invested in. All of it counts in your net worth."}
         actions={
           <>
-            <Button variant="outline" size="sm" onClick={refreshPrices} disabled={refreshing}><RefreshCw className={refreshing ? "animate-spin" : undefined} /> Refresh prices</Button>
+            {!completelyEmpty && <Button variant="outline" size="sm" onClick={refreshPrices} disabled={refreshing}><RefreshCw className={refreshing ? "animate-spin" : undefined} /> Refresh prices</Button>}
             <Button variant="outline" size="sm" onClick={() => setDialog("import")}><FileUp /> Import holdings</Button>
             <Button size="sm" onClick={() => setDialog("asset")}><Plus /> Add investment</Button>
           </>
@@ -153,6 +154,7 @@ function InvestmentsInner() {
       </div>
 
       {/* where the prices come from, and as of when */}
+      {!completelyEmpty && (
       <div className="-mt-3 mb-5 rounded-2xl bg-surface-2 px-4 py-3 text-[13px] text-ink-2">
         <div className="flex flex-wrap gap-x-5 gap-y-1">
           <span><strong className="text-ink">Fund NAVs as of {short(st?.latestNavDate ?? null)}</strong>: refreshed automatically at 9:30 pm and 11:30 pm, and at 2:30 am for funds holding US/international stocks (their NAV comes after midnight).</span>
@@ -163,9 +165,11 @@ function InvestmentsInner() {
           Arth only downloads when newer prices exist (at most once before 9:15 am and once after 3:45 pm).
         </p>
       </div>
+      )}
 
       {nw.isError ? <ErrorState error={nw.error} retry={() => nw.refetch()} /> : !s ? <Skeleton className="h-96" /> : (
         <div className="space-y-6">
+          {!completelyEmpty && (
           <section className="grid gap-4 sm:grid-cols-3">
             <div className="rounded-3xl border border-line bg-surface p-5 sm:col-span-1">
               <p className="text-sm text-ink-2">Invested value today</p>
@@ -173,7 +177,7 @@ function InvestmentsInner() {
               <p className="mt-1 text-xs text-ink-3">{parents ? "They put in" : "You put in"} {inr(s.investedInHoldings)} <Gain value={s.holdingsGain} pct={s.holdingsGainPct} className="ml-1" /></p>
               <p className="mt-2 flex flex-wrap items-center gap-2 text-xs text-ink-2">
                 {s.holdingsXirr != null ? (
-                  <><XirrBadge value={s.holdingsXirr} /> <span className="text-ink-3">based on {s.holdingsXirrCount} of {s.holdingsCount} {s.holdingsCount === 1 ? "holding" : "holdings"}</span></>
+                  <><XirrBadge value={s.holdingsXirr} estimated={s.holdingsXirrEstimated} /> <span className="text-ink-3">based on {s.holdingsXirrCount} of {s.holdingsCount} {s.holdingsCount === 1 ? "holding" : "holdings"}</span></>
                 ) : (
                   <span className="text-ink-3">Tap &ldquo;Show XIRR&rdquo; on a holding to see {parents ? "the" : "your"} yearly return.</span>
                 )}
@@ -202,6 +206,7 @@ function InvestmentsInner() {
               <QuickAdd icon={<FileUp />} label="Import from Zerodha, Groww…" onClick={() => setDialog("import")} />
             </div>
           </section>
+          )}
 
           {groups.length > 0 && (
             <NetWorthMoves daily={moves.daily} monthly={moves.monthly}
@@ -232,7 +237,7 @@ function InvestmentsInner() {
                     </span>
                     <span className="hidden text-right sm:block">{g.gain != null ? <Gain value={g.gain} pct={g.gainPct} /> : <span className="text-xs text-ink-3">—</span>}</span>
                     <span className="hidden text-right sm:block">
-                      {g.xirr != null ? <><XirrBadge value={g.xirr} />{g.xirrCount < g.items.length && <span className="block text-[11px] text-ink-3">{g.xirrCount} of {g.items.length}</span>}</> : <span className="text-xs text-ink-3">—</span>}
+                      {g.xirr != null ? <><XirrBadge value={g.xirr} estimated={g.xirrEstimated} /><span className="block text-[11px] text-ink-3">{g.xirrCount} of {g.items.length}</span></> : <span className="text-xs text-ink-3">—</span>}
                     </span>
                     <span className="text-right">{g.dayChange != null ? <DayChange value={g.dayChange} pct={g.dayChangePct} /> : <span className="text-xs text-ink-3">{g.key === "MUTUAL_FUND" || g.key === "STOCK" || g.key === "ETF" ? "after next update" : "—"}</span>}</span>
                   </li>
@@ -317,7 +322,7 @@ function InvestmentsInner() {
       {editHolding && <HoldingDialog holding={editHolding} open onOpenChange={(o) => !o && setEditHolding(null)} />}
       {updateHolding && <UpdateValueDialog holding={updateHolding} open onOpenChange={(o) => !o && setUpdateHolding(null)} />}
       {planFor && <PlanDialog holding={planFor.holding} holdings={ownHoldings} kind={planFor.kind} plan={planFor.plan} open onOpenChange={(o) => !o && setPlanFor(null)} />}
-      {xirrFor && <XirrDialog holding={xirrFor} open onOpenChange={(o) => !o && setXirrFor(null)} onPurchases={() => { setLotsFor(xirrFor); setXirrFor(null); }} />}
+      {xirrFor && <XirrDialog key={xirrFor.id} holding={xirrFor} open onOpenChange={(o) => !o && setXirrFor(null)} onPurchases={() => { setLotsFor(xirrFor); setXirrFor(null); }} />}
       {lotsFor && <PurchasesDialog holding={lotsFor} open onOpenChange={(o) => !o && setLotsFor(null)} />}
       {confirmDialog}
     </>

@@ -41,8 +41,8 @@ export function useConfirm() {
           {opts.body && <div className="text-sm text-ink-2">{opts.body}</div>}
           {opts.extra && <div className="mt-4">{opts.extra}</div>}
           <div className="mt-6 flex justify-end gap-2">
-            <Button variant="ghost" onClick={() => close(false)}>Cancel</Button>
-            <Button variant={opts.danger ? "danger" : "primary"} onClick={() => close(true)} autoFocus>
+            <Button variant="ghost" onClick={() => close(false)} autoFocus>Cancel</Button>
+            <Button variant={opts.danger ? "danger" : "primary"} onClick={() => close(true)}>
               {opts.confirmLabel ?? "Confirm"}
             </Button>
           </div>

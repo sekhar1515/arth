@@ -47,6 +47,8 @@ export default function ReviewPage() {
 
   const set = (k: string, v: string) => setFilters((f) => ({ ...f, [k]: v }));
   const total = review.data?.totalElements ?? 0;
+  const hasFilters = Object.values(filters).some(Boolean);
+  const everHadData = (accounts.data ?? []).some((a) => a.transactionCount > 0);
 
   return (
     <>
@@ -96,9 +98,19 @@ export default function ReviewPage() {
         <Skeleton className="h-80" />
       ) : !current ? (
         <div className="rounded-3xl border border-line bg-surface">
-          <EmptyState icon={<Inbox />} title="You're all caught up"
-            body="Every transaction has a category. New ones from your bank alerts and statements will appear here."
-            action={<Button asChild variant="outline"><Link href="/transactions">See all transactions</Link></Button>} />
+          {hasFilters ? (
+            <EmptyState icon={<Inbox />} title="Nothing to review matches these filters"
+              body="There may still be transactions waiting outside this filter. Clear it to see the whole queue."
+              action={<Button variant="outline" onClick={() => setFilters({})}>Clear filters</Button>} />
+          ) : !everHadData ? (
+            <EmptyState icon={<Inbox />} title="Nothing to review yet"
+              body="No transactions have arrived yet. Add an account and import a statement or connect bank alerts; new transactions will land here for you to categorise."
+              action={<div className="flex flex-wrap justify-center gap-2"><Button asChild><Link href="/accounts">Add an account</Link></Button><Button asChild variant="outline"><Link href="/integrations">Import or connect alerts</Link></Button></div>} />
+          ) : (
+            <EmptyState icon={<Inbox />} title="You're all caught up"
+              body="Every transaction has a category. New ones from your bank alerts and statements will appear here."
+              action={<Button asChild variant="outline"><Link href="/transactions">See all transactions</Link></Button>} />
+          )}
         </div>
       ) : (
         <div className="grid grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">

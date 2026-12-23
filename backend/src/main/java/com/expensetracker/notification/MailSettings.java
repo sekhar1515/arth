@@ -18,10 +18,28 @@ record MailSettings(String from, String fromName, String appUrl, String host, St
         return new MailSettings(
                 trimToEmpty(from),
                 defaultIfBlank(fromName, "Arth"),
-                trimToEmpty(appUrl).replaceAll("/+$", ""),
+                originOf(appUrl),
                 trimToEmpty(host),
                 trimToEmpty(brevoKey),
                 brevoUrl);
+    }
+
+    /**
+     * PUBLIC_URL is the site origin, but it is easy to paste a page URL such as
+     * {@code https://arth.example/login}. Keeping that path would produce broken
+     * reset links ({@code /login/reset-password}), so keep only scheme, host and port.
+     * Unparseable values pass through trimmed so {@link #missingConfig} can flag them.
+     */
+    private static String originOf(String appUrl) {
+        String trimmed = trimToEmpty(appUrl).replaceAll("/+$", "");
+        try {
+            URI uri = URI.create(trimmed);
+            if (uri.getScheme() == null || uri.getHost() == null) return trimmed;
+            String origin = uri.getScheme() + "://" + uri.getHost();
+            return uri.getPort() >= 0 ? origin + ":" + uri.getPort() : origin;
+        } catch (IllegalArgumentException e) {
+            return trimmed;
+        }
     }
 
     private static String trimToEmpty(String value) {

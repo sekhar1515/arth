@@ -204,9 +204,11 @@ function RecurringDialog({ item, onClose }: { item: Recurring | null; onClose: (
   });
   const [busy, setBusy] = useState(false);
   async function save() {
+    if (!f.name.trim()) { toast.error("Give it a name."); return; }
+    if (!(Number(f.amount) > 0)) { toast.error("Enter an amount above ₹0."); return; }
     setBusy(true);
     try {
-      const body = { ...f, reminderDays: Number(f.reminderDays), income: f.kind === "INCOME", version: item?.version };
+      const body = { ...f, name: f.name.trim(), notes: f.notes.trim(), reminderDays: Number(f.reminderDays), income: f.kind === "INCOME", version: item?.version };
       if (item) await api.put(`/recurring/${item.id}`, body);
       else await api.post("/recurring", body);
       invalidate();
@@ -236,7 +238,7 @@ function RecurringDialog({ item, onClose }: { item: Recurring | null; onClose: (
           <Field label="Next due" htmlFor="r-due"><Input id="r-due" type="date" value={f.nextDue} onChange={(e) => setF({ ...f, nextDue: e.target.value })} /></Field>
           <Field label="Remind me (days before)" htmlFor="r-rem"><Input id="r-rem" inputMode="numeric" value={f.reminderDays} onChange={(e) => setF({ ...f, reminderDays: e.target.value.replace(/\D/g, "") })} /></Field>
           <Field label="Note" htmlFor="r-note"><Input id="r-note" value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></Field>
-          <Button className="sm:col-span-2" disabled={busy || !f.name || !f.amount} onClick={save}>{item ? "Save" : "Add"}</Button>
+          <Button className="sm:col-span-2" disabled={busy || !f.name.trim() || !(Number(f.amount) > 0)} onClick={save}>{item ? "Save" : "Add"}</Button>
         </div>
       </DialogContent>
     </Dialog>
