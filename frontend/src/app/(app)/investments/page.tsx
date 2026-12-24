@@ -1,16 +1,17 @@
 "use client";
 
-import { Briefcase, FileUp, Pause, Pencil, Play, Plus, RefreshCw, Repeat, Trash2, TrendingUp } from "lucide-react";
+import { Briefcase, FileUp, Pause, Pencil, Play, Plus, RefreshCw, Repeat, Search, Trash2, TrendingUp } from "lucide-react";
 import { Suspense, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/layout/app-shell";
 import { canFetchPrice, HoldingDialog, ImportHoldingsDialog, UpdateValueDialog } from "@/components/finance/networth-dialogs";
 import { InstallmentLine, PfDialog, planKindFor, PlanDialog, planSummary } from "@/components/finance/plan-dialogs";
-import { DayChange, Gain, GroupCard, XirrBadge, type ItemAction } from "@/components/finance/wealth-parts";
+import { DayChange, filterSortItems, Gain, GroupCard, HOLDING_SORTS, XirrBadge, type HoldingSort, type ItemAction } from "@/components/finance/wealth-parts";
 import { XirrDialog } from "@/components/finance/xirr-dialog";
 import { PurchasesDialog } from "@/components/finance/purchases-dialog";
 import { Button } from "@/components/ui/button";
+import { Input, Select } from "@/components/ui/input";
 import { useConfirm } from "@/components/ui/confirm";
 import { Menu, MenuItem } from "@/components/ui/menu";
 import { EmptyState, ErrorState, Panel, Skeleton } from "@/components/ui/states";
@@ -29,8 +30,10 @@ function InvestmentsInner() {
   // instead of silently resetting to "My investments".
   const router = useRouter();
   const owner: HoldingOwner = useSearchParams().get("owner") === "PARENTS" ? "PARENTS" : "SELF";
-  const setOwner = (next: HoldingOwner) =>
+  const setOwner = (next: HoldingOwner) => {
+    setHoldingQuery("");
     router.replace(next === "PARENTS" ? "/investments?owner=PARENTS" : "/investments", { scroll: false });
+  };
   // only the open tab is re-checked every minute; the other one just shows its total
   const mineP = usePortfolio("SELF", owner === "SELF");
   const parentsP = usePortfolio("PARENTS", owner === "PARENTS");
@@ -52,6 +55,8 @@ function InvestmentsInner() {
   const [xirrFor, setXirrFor] = useState<Holding | null>(null);
   const [lotsFor, setLotsFor] = useState<Holding | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [holdingQuery, setHoldingQuery] = useState("");
+  const [holdingSort, setHoldingSort] = useState<HoldingSort>("value");
   const s = nw.data;
   const groups = (s?.assetGroups ?? []).filter((g) => g.items.some((i) => i.kind === "HOLDING"));
   const byId = (id: string) => holdings.data?.find((h) => h.id === id);
@@ -293,9 +298,33 @@ function InvestmentsInner() {
 
           <section className="space-y-4">
             {groups.length > 0 && <h2 className="font-display text-lg font-semibold">{parents ? "What they hold" : "What you hold"}</h2>}
+            {groups.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="relative min-w-52 flex-1 sm:max-w-xs">
+                  <span className="sr-only">Search holdings</span>
+                  <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-3" />
+                  <Input value={holdingQuery} onChange={(e) => setHoldingQuery(e.target.value)}
+                    placeholder="Search fund or stock…" className="pl-9" type="search" />
+                </label>
+                <label className="flex items-center gap-2 text-sm text-ink-2">
+                  Sort by
+                  <Select value={holdingSort} onChange={(e) => setHoldingSort(e.target.value as HoldingSort)} aria-label="Sort holdings" className="w-auto">
+                    {HOLDING_SORTS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                  </Select>
+                </label>
+                {holdingQuery.trim() && (
+                  <button type="button" onClick={() => setHoldingQuery("")} className="text-sm font-medium text-peacock hover:underline">Clear search</button>
+                )}
+              </div>
+            )}
+            {holdingQuery.trim() && groups.every((g) => filterSortItems(g.items, holdingQuery, holdingSort).length === 0) && (
+              <Panel><EmptyState icon={<Search />} title={`No holdings match “${holdingQuery.trim()}”`}
+                body="Try a shorter name or symbol, or clear the search to see everything."
+                action={<Button variant="outline" onClick={() => setHoldingQuery("")}>Clear search</Button>} /></Panel>
+            )}
             <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-2">
               {groups.map((g) => (
-                <GroupCard key={g.key} g={g} onAction={onAction}
+                <GroupCard key={g.key} g={g} onAction={onAction} query={holdingQuery} sort={holdingSort}
                   fetchable={(id) => { const h = byId(id); return !!h && canFetchPrice(h); }}
                   planLabel={(id) => {
                     const h = byId(id);
