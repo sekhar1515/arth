@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertCircle, CheckCircle2, Info, TrendingUp } from "lucide-react";
+import { AlertCircle, CheckCircle2, ChevronRight, Info, TrendingUp } from "lucide-react";
 import Link from "next/link";
 import { Bar, BarChart, CartesianGrid, Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { formatDate, inr, inrCompact, METHOD_LABEL, monthLabel } from "@/lib/format";
@@ -18,12 +18,12 @@ export function MoneyFlow({ s }: { s: DashboardSummary }) {
   const kept = Math.max(s.savings - invested, 0);
   const base = Math.max(s.income, s.expenses + invested, 1);
   const segments = [
-    ...spentCats.slice(0, 7).map((c) => ({ key: c.categoryId, label: c.name, amount: c.amount, color: c.color })),
-    ...(spentCats.length > 7 ? [{ key: "more", label: "Other categories", amount: spentCats.slice(7).reduce((a, c) => a + c.amount, 0), color: "#94A3B8" }] : []),
-    ...(s.pendingCategorisationAmount > 0 ? [{ key: "pending", label: "Not categorised yet", amount: s.pendingCategorisationAmount, color: "var(--marigold)", striped: true }] : []),
-    ...(invested > 0 ? [{ key: "invested", label: "Invested", amount: invested, color: "var(--peacock)" }] : []),
-    ...(kept > 0 ? [{ key: "saved", label: "Left over", amount: kept, color: "var(--in)" }] : []),
-  ] as { key: string; label: string; amount: number; color: string; striped?: boolean }[];
+    ...spentCats.slice(0, 7).map((c) => ({ key: c.categoryId, label: c.name, amount: c.amount, color: c.color, href: `/transactions?categoryId=${c.categoryId}` })),
+    ...(spentCats.length > 7 ? [{ key: "more", label: "Other categories", amount: spentCats.slice(7).reduce((a, c) => a + c.amount, 0), color: "#94A3B8", href: "/categories" }] : []),
+    ...(s.pendingCategorisationAmount > 0 ? [{ key: "pending", label: "Not categorised yet", amount: s.pendingCategorisationAmount, color: "var(--marigold)", striped: true, href: "/review" }] : []),
+    ...(invested > 0 ? [{ key: "invested", label: "Invested", amount: invested, color: "var(--peacock)", href: "/investments" }] : []),
+    ...(kept > 0 ? [{ key: "saved", label: "Left over", amount: kept, color: "var(--in)", href: "/networth" }] : []),
+  ] as { key: string; label: string; amount: number; color: string; striped?: boolean; href: string }[];
 
   const overspent = s.expenses > s.income && s.income > 0;
 
@@ -59,10 +59,12 @@ export function MoneyFlow({ s }: { s: DashboardSummary }) {
           </div>
           <ul className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-[13px]">
             {segments.map((g) => (
-              <li key={g.key} className="flex items-center gap-2">
-                <span className="size-2.5 rounded-full" style={{ background: g.color }} aria-hidden />
-                <span className="text-ink-2">{g.label}</span>
-                <span className="num font-semibold">{inr(g.amount)}</span>
+              <li key={g.key}>
+                <Link href={g.href} className="group flex items-center gap-2 rounded-lg px-1 py-0.5 outline-none hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-peacock-2">
+                  <span className="size-2.5 rounded-full" style={{ background: g.color }} aria-hidden />
+                  <span className="text-ink-2 group-hover:underline">{g.label}</span>
+                  <span className="num font-semibold">{inr(g.amount)}</span>
+                </Link>
               </li>
             ))}
           </ul>
@@ -185,17 +187,26 @@ const TONE: Record<Insight["tone"], { icon: typeof Info; cls: string }> = {
   action: { icon: AlertCircle, cls: "text-marigold" },
 };
 
+const INSIGHT_HREF: Record<string, string> = {
+  NEEDS_REVIEW: "/review", DUPLICATES: "/review", PENDING_AMOUNT: "/review",
+  INVESTED: "/investments", SAVINGS_RATE: "/analytics", SPENT: "/transactions",
+  SPEND_TREND: "/analytics", TOP_CATEGORY: "/categories",
+};
+
 export function Insights({ items }: { items: Insight[] }) {
   return (
     <ul className="space-y-3">
       {items.map((i) => {
         const T = TONE[i.tone] ?? TONE.neutral;
         const Icon = T.icon;
-        const body = <span className="text-sm leading-snug text-ink">{i.message}</span>;
+        const href = INSIGHT_HREF[i.type] ?? "/analytics";
         return (
-          <li key={i.type} className="flex gap-3">
-            <Icon className={cn("mt-0.5 size-4 shrink-0", T.cls)} aria-hidden />
-            {i.type === "NEEDS_REVIEW" || i.type === "DUPLICATES" ? <Link href="/review" className="hover:underline">{body}</Link> : body}
+          <li key={i.type}>
+            <Link href={href} className="group flex gap-3 rounded-xl px-1 py-1 outline-none hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-peacock-2">
+              <Icon className={cn("mt-0.5 size-4 shrink-0", T.cls)} aria-hidden />
+              <span className="flex-1 text-sm leading-snug text-ink group-hover:underline">{i.message}</span>
+              <ChevronRight className="mt-0.5 size-4 shrink-0 text-ink-3" aria-hidden />
+            </Link>
           </li>
         );
       })}
@@ -215,12 +226,16 @@ export function PaymentApps({ rows }: { rows: DashboardSummary["paymentMethods"]
   return (
     <ul className="space-y-2.5">
       {list.map(([k, v]) => (
-        <li key={k} className="flex items-center gap-3 text-sm">
-          <span className="w-40 truncate text-ink-2">{k}</span>
-          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface-2">
-            <div className="h-full rounded-full bg-peacock-2" style={{ width: `${(v / total) * 100}%` }} />
-          </div>
-          <span className="num w-20 text-right font-semibold">{inr(v)}</span>
+        <li key={k}>
+          <Link href="/transactions" aria-label={`${k}: ${inr(v)}, see transactions`}
+            className="group flex items-center gap-3 rounded-xl px-1 py-1 text-sm outline-none hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-peacock-2">
+            <span className="w-40 truncate text-ink-2 group-hover:underline">{k}</span>
+            <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface-2">
+              <span className="block h-full rounded-full bg-peacock-2" style={{ width: `${(v / total) * 100}%` }} />
+            </span>
+            <span className="num w-20 text-right font-semibold">{inr(v)}</span>
+            <ChevronRight className="size-4 shrink-0 text-ink-3" aria-hidden />
+          </Link>
         </li>
       ))}
     </ul>

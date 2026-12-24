@@ -1,4 +1,5 @@
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle, ChevronRight } from "lucide-react";
+import Link from "next/link";
 import type * as React from "react";
 import { cn } from "@/lib/utils";
 import { Button } from "./button";
@@ -36,12 +37,19 @@ export function ErrorState({ error, retry }: { error: unknown; retry?: () => voi
   );
 }
 
-export function Panel({ className, children, title, action }: { className?: string; children: React.ReactNode; title?: string; action?: React.ReactNode }) {
+export function Panel({ className, children, title, action, href }: { className?: string; children: React.ReactNode; title?: string; action?: React.ReactNode; href?: string }) {
   return (
-    <section className={cn("rounded-3xl border border-line bg-surface p-5 sm:p-6", className)}>
+    <section className={cn("rounded-3xl border border-line bg-surface p-5 sm:p-6", href && "transition hover:border-peacock-2/60", className)}>
       {(title || action) && (
         <div className="mb-4 flex items-center justify-between gap-3">
-          {title && <h2 className="font-display text-base font-semibold">{title}</h2>}
+          {title && (href ? (
+            <h2 className="font-display text-base font-semibold">
+              <Link href={href} className="group inline-flex items-center gap-1 rounded-lg outline-none hover:text-peacock focus-visible:ring-2 focus-visible:ring-peacock-2">
+                {title}
+                <ChevronRight className="size-4 text-ink-3 transition group-hover:translate-x-0.5 group-hover:text-peacock" aria-hidden />
+              </Link>
+            </h2>
+          ) : <h2 className="font-display text-base font-semibold">{title}</h2>)}
           {action}
         </div>
       )}

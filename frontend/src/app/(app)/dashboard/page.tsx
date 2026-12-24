@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Inbox, Plus } from "lucide-react";
+import { ArrowRight, ChevronRight, Inbox, Plus } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -84,23 +84,21 @@ export default function DashboardPage() {
           <MoneyFlow s={s} />
 
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Stat label="Balance across accounts" value={inr(s.accounts.totalBalance)} hint="Opening balances plus imported transactions" />
-            <Stat label="Credit card outstanding" value={inr(s.accounts.creditCardOutstanding)} tone={s.accounts.creditCardOutstanding > 0 ? "out" : undefined} />
-            <Link href="/networth" className="block rounded-2xl hover:ring-2 hover:ring-peacock-2/40">
-              <Stat label="Net worth" value={inr(s.accounts.netWorth)}
-                hint={s.accounts.investments > 0 ? `Includes ${inr(s.accounts.investments)} of investments` : "Add investments and loans in Net Worth"} />
-            </Link>
-            <Stat label="Savings rate" value={s.savingsRate === null ? "—" : `${s.savingsRate}%`} tone={s.savingsRate !== null && s.savingsRate < 0 ? "out" : "in"}
-              hint={s.previousExpenses > 0 ? `Spent ${inr(s.previousExpenses)} in the previous period` : undefined} />
+            <Stat href="/accounts" label="Balance across accounts" value={inr(s.accounts.totalBalance)} hint="Opening balances plus imported transactions" />
+            <Stat href="/credit-cards" label="Credit card outstanding" value={inr(s.accounts.creditCardOutstanding)} tone={s.accounts.creditCardOutstanding > 0 ? "out" : undefined} hint="See cards, limits and due dates" />
+            <Stat href="/networth" label="Net worth" value={inr(s.accounts.netWorth)}
+              hint={s.accounts.investments > 0 ? `Includes ${inr(s.accounts.investments)} of investments` : "Add investments and loans in Net Worth"} />
+            <Stat href="/analytics" label="Savings rate" value={s.savingsRate === null ? "—" : `${s.savingsRate}%`} tone={s.savingsRate !== null && s.savingsRate < 0 ? "out" : "in"}
+              hint={s.previousExpenses > 0 ? `Spent ${inr(s.previousExpenses)} in the previous period` : "See the full analysis"} />
           </div>
 
           <div className="grid gap-6 lg:grid-cols-[1.25fr_1fr]">
-            <Panel title="Where it went" action={<Link href="/transactions" className="text-[13px] font-semibold text-peacock hover:underline">All transactions</Link>}>
+            <Panel title="Where it went" href="/categories" action={<Link href="/transactions" className="text-[13px] font-semibold text-peacock hover:underline">All transactions</Link>}>
               <CategoryBreakdown slices={s.expenseByCategory} pending={s.pendingCategorisationAmount} total={s.expenses} />
             </Panel>
             <div className="space-y-6">
-              <Panel title="What stands out"><Insights items={s.insights} /></Panel>
-              <Panel title="Spent through">
+              <Panel title="What stands out" href="/analytics"><Insights items={s.insights} /></Panel>
+              <Panel title="Spent through" href="/transactions">
                 <PaymentApps rows={s.paymentMethods} />
                 <p className="mt-3 text-xs text-ink-3">Bank alerts rarely say which UPI app you used. &ldquo;App unknown&rdquo; shrinks as you tag payments or import PhonePe statements.</p>
               </Panel>
@@ -108,21 +106,24 @@ export default function DashboardPage() {
           </div>
 
           <div className="grid gap-6 lg:grid-cols-2">
-            <Panel title="Earned, spent and invested, last 6 months">
+            <Panel title="Earned, spent and invested, last 6 months" href="/analytics">
               {monthly.data ? <IncomeExpenseChart data={monthly.data} /> : <Skeleton className="h-64" />}
             </Panel>
-            <Panel title="Daily spending">
+            <Panel title="Daily spending" href={`/transactions?from=${range.from}&to=${range.to}&direction=DEBIT`}>
               {daily.data ? <DailySpendChart data={daily.data} /> : <Skeleton className="h-48" />}
               {s.topMerchants.length > 0 && (
                 <>
                   <h3 className="mb-3 mt-5 text-[13px] font-semibold text-ink-2">Top merchants</h3>
                   <ul className="space-y-2">
                     {s.topMerchants.map((m) => (
-                      <li key={m.merchantId} className="flex items-center gap-3 text-sm">
-                        <Monogram name={m.name} className="size-8 rounded-xl text-[11px]" />
-                        <span className="flex-1 font-medium">{m.name}</span>
-                        <span className="text-xs text-ink-3">{m.count}×</span>
-                        <span className="num w-20 text-right font-semibold">{inr(m.amount)}</span>
+                      <li key={m.merchantId}>
+                        <Link href={`/transactions?merchantId=${m.merchantId}`} className="group flex items-center gap-3 rounded-xl px-1 py-1 text-sm outline-none hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-peacock-2">
+                          <Monogram name={m.name} className="size-8 rounded-xl text-[11px]" />
+                          <span className="flex-1 font-medium group-hover:underline">{m.name}</span>
+                          <span className="text-xs text-ink-3">{m.count}×</span>
+                          <span className="num w-20 text-right font-semibold">{inr(m.amount)}</span>
+                          <ChevronRight className="size-4 text-ink-3" aria-hidden />
+                        </Link>
                       </li>
                     ))}
                   </ul>
@@ -137,12 +138,17 @@ export default function DashboardPage() {
   );
 }
 
-function Stat({ label, value, hint, tone }: { label: string; value: string; hint?: string; tone?: "in" | "out" }) {
+/** Whole stat card is one link to the section it summarises. */
+function Stat({ label, value, hint, tone, href }: { label: string; value: string; hint?: string; tone?: "in" | "out"; href: string }) {
   return (
-    <div className="rounded-2xl border border-line bg-surface px-4 py-3.5">
-      <p className="text-[13px] text-ink-2">{label}</p>
+    <Link href={href} aria-label={`${label}: ${value}`}
+      className="group block rounded-2xl border border-line bg-surface px-4 py-3.5 outline-none transition hover:border-peacock-2/60 hover:ring-2 hover:ring-peacock-2/30 focus-visible:ring-2 focus-visible:ring-peacock-2">
+      <p className="flex items-center justify-between gap-2 text-[13px] text-ink-2">
+        {label}
+        <ChevronRight className="size-4 shrink-0 text-ink-3 transition group-hover:translate-x-0.5 group-hover:text-peacock" aria-hidden />
+      </p>
       <p className={cn("num mt-1 text-xl font-semibold", tone === "in" && "text-in", tone === "out" && "text-out")}>{value}</p>
       {hint && <p className="mt-0.5 text-xs text-ink-3">{hint}</p>}
-    </div>
+    </Link>
   );
 }

@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
 import { PageHeader } from "@/components/layout/app-shell";
 import { CategoryIcon } from "@/components/finance/category-icon";
+import { CategoryPreview, CategoryStylePicker } from "@/components/finance/category-style-picker";
 import { NewCategoryDialog } from "@/components/finance/dialogs";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -81,6 +82,7 @@ export default function CategoriesPage() {
                         <div className="flex flex-wrap gap-1.5 px-4 pb-3 pl-16">
                           {c.children.map((ch) => (
                             <span key={ch.id} className={`group inline-flex items-center gap-1 rounded-full bg-surface-2 py-1 pl-3 pr-1 text-[13px] ${ch.archived ? "line-through opacity-60" : ""}`}>
+                              <CategoryIcon icon={ch.icon} color={ch.color ?? c.color} size="sm" />
                               <button onClick={() => setEdit(ch)} className="hover:underline">{ch.name}</button>
                               <button aria-label={`${ch.archived ? "Restore" : "Archive"} ${ch.name}`} className="rounded-full p-1 text-ink-3 hover:bg-line"
                                 onClick={() => run(() => api.post(`/categories/${ch.id}/${ch.archived ? "restore" : "archive"}`), ch.archived ? "Restored" : "Archived")}>
@@ -137,6 +139,7 @@ function CatActions({ c, onMerge, onDelete, run }: { c: Category; onMerge: () =>
 function EditDialog({ c, onClose, run, onDelete }: { c: Category; onClose: () => void; run: (fn: () => Promise<unknown>, ok: string) => Promise<boolean>; onDelete: () => void }) {
   const [name, setName] = useState(c.name);
   const [color, setColor] = useState(c.color ?? "#64748B");
+  const [icon, setIcon] = useState(c.icon ?? "tag");
   const [investment, setInvestment] = useState(c.investment);
   const [busy, setBusy] = useState(false);
   return (
@@ -144,7 +147,10 @@ function EditDialog({ c, onClose, run, onDelete }: { c: Category; onClose: () =>
       <DialogContent title={`Edit ${c.path}`}>
         <div className="space-y-4">
           <Field label="Name" htmlFor="e-name"><Input id="e-name" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} /></Field>
-          <Field label="Colour" htmlFor="e-color"><input id="e-color" type="color" value={color} onChange={(e) => setColor(e.target.value)} className="h-10 w-14 rounded-xl border border-line bg-surface p-1" /></Field>
+          <CategoryPreview name={name} icon={icon} color={color} />
+          <CategoryStylePicker name={name} icon={icon} color={color}
+            onPick={(style) => { setIcon(style.icon); setColor(style.color); }}
+            onColor={setColor} />
           {c.parentId === null && c.kind === "EXPENSE" && (
             <label className="flex items-start gap-3 text-sm">
               <input type="checkbox" className="mt-1 size-4 accent-[var(--peacock)]" checked={investment} onChange={(e) => setInvestment(e.target.checked)} />
@@ -154,7 +160,7 @@ function EditDialog({ c, onClose, run, onDelete }: { c: Category; onClose: () =>
           )}
           <Button className="w-full" disabled={busy || !name.trim()} onClick={async () => {
             setBusy(true);
-            const ok = await run(() => api.put(`/categories/${c.id}`, { name: name.trim(), color, investment }), "Category saved");
+            const ok = await run(() => api.put(`/categories/${c.id}`, { name: name.trim(), color, icon, investment }), "Category saved");
             setBusy(false);
             if (ok) onClose();
           }}>{busy ? "Saving…" : "Save changes"}</Button>

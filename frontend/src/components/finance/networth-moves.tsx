@@ -138,6 +138,8 @@ function moveSentence(m: Move, when: string): string {
   return `${dir} ${inr(Math.abs(m.change))}${m.pct != null ? ` (${percent(Math.abs(m.pct)).replace("+", "")})` : ""} ${when}`;
 }
 
+const TOGGLE_CLS = "inline-flex min-h-11 items-center gap-1.5 rounded-full border border-line bg-surface-2 px-4 py-2 text-sm font-semibold text-peacock outline-none transition hover:border-peacock-2/60 hover:bg-peacock-soft focus-visible:ring-2 focus-visible:ring-peacock-2";
+
 export function NetWorthMoves({ daily, monthly, title = "How your net worth changed", valueLabel = "Net worth", note }: {
   daily: Move[]; monthly: Move[]; title?: string; valueLabel?: string; note?: string;
 }) {
@@ -192,9 +194,6 @@ export function NetWorthMoves({ daily, monthly, title = "How your net worth chan
           ))}
         </ul>
       </div>
-      {view === "daily" && rows.length > shown && (
-        <button className="mt-3 min-h-11 text-sm font-medium text-peacock hover:underline" onClick={() => setShown((n) => n + 31)}>Show earlier days</button>
-      )}
     </>
   );
 
@@ -240,17 +239,26 @@ export function NetWorthMoves({ daily, monthly, title = "How your net worth chan
             })}
           </ul>
           {daily.length > 3 && (
-            <button className="mt-3 min-h-11 text-sm font-medium text-peacock hover:underline" aria-expanded={expanded} onClick={() => setExpanded(true)}>
-              Show earlier days
-            </button>
+            <div className="mt-4">
+              <button type="button" className={TOGGLE_CLS} aria-expanded={expanded} onClick={() => setExpanded(true)}>
+                Show earlier days <span aria-hidden>↓</span>
+              </button>
+            </div>
           )}
         </>
       ) : (
         <>
           {chartAndTable}
-          <button className="mt-3 min-h-11 text-sm font-medium text-peacock hover:underline" aria-expanded={expanded} onClick={() => setExpanded(false)}>
-            Show last 3 days
-          </button>
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <button type="button" className={TOGGLE_CLS} aria-expanded={expanded} onClick={() => setExpanded(false)}>
+              <span aria-hidden>↑</span> Show last 3 days
+            </button>
+            {rows.length > shown && (
+              <button type="button" className={TOGGLE_CLS} onClick={() => setShown((n) => n + 31)}>
+                Show more days ({rows.length - shown} more) <span aria-hidden>↓</span>
+              </button>
+            )}
+          </div>
         </>
       )}
     </section>

@@ -1,7 +1,11 @@
 import {
-  Apple, BadgePercent, Briefcase, Carrot, Building, Car, CircleHelp, CirclePlus, Clapperboard, Coins, FileText, Fuel, Gift, GraduationCap,
-  HandHeart, HeartPulse, Home, Landmark, Laptop, Palette, Percent, Plane, Receipt, Repeat, Shield, ShoppingBag, ShoppingBasket,
-  Sparkles, Store, Tag, TrendingUp, Users, Utensils, Zap, type LucideIcon,
+  Apple, Backpack, Baby, BadgePercent, Banana, BedDouble, Beer, Beef, Bike, BookOpen, Briefcase, Bus, CakeSlice, Camera, Candy,
+  Carrot, Cat, Cherry, Citrus, Building, Car, CircleHelp, CirclePlus, Clapperboard, Coffee, Coins, Cookie, Croissant, Dog,
+  Droplets, Drumstick, Dumbbell, Egg, FileText, Fish, Flame, Flower2, Fuel, Gamepad2, Gem, Gift, Glasses, GraduationCap, Grape,
+  HandHeart, Headphones, Heart, HeartPulse, Home, IceCreamCone, IndianRupee, Lamp, Landmark, Laptop, Leaf, Milk, Music,
+  Palette, PawPrint, Percent, PiggyBank, Pill, Pizza, Plane, Popcorn, Receipt, Repeat, Salad, Sandwich, Scissors, Shield,
+  Shirt, ShoppingBag, ShoppingBasket, Smartphone, Soup, Sparkles, Sprout, Star, Store, Tag, TrainFront, TrendingUp, Trophy,
+  Tv, Users, Utensils, Vegan, Wallet, Watch, Wheat, Wifi, Wine, Wrench, Zap, type LucideIcon,
 } from "lucide-react";
 import type * as React from "react";
 import { cn } from "@/lib/utils";
@@ -28,6 +32,15 @@ const ICONS: Record<string, LucideIcon | typeof TempleIcon> = {
   "file-text": FileText, users: Users, gift: Gift, "hand-heart": HandHeart, "circle-help": CircleHelp, briefcase: Briefcase,
   laptop: Laptop, store: Store, building: Building, percent: Percent, coins: Coins, "badge-percent": BadgePercent,
   "circle-plus": CirclePlus, tag: Tag, temple: TempleIcon, carrot: Carrot, apple: Apple,
+  banana: Banana, cherry: Cherry, citrus: Citrus, grape: Grape, milk: Milk, egg: Egg, fish: Fish, beef: Beef, pizza: Pizza,
+  coffee: Coffee, beer: Beer, wine: Wine, "cake-slice": CakeSlice, "ice-cream-cone": IceCreamCone, sandwich: Sandwich,
+  salad: Salad, soup: Soup, wheat: Wheat, croissant: Croissant, cookie: Cookie, candy: Candy, drumstick: Drumstick,
+  popcorn: Popcorn, vegan: Vegan, sprout: Sprout, "paw-print": PawPrint, dog: Dog, cat: Cat, baby: Baby, shirt: Shirt,
+  watch: Watch, gem: Gem, dumbbell: Dumbbell, bike: Bike, bus: Bus, "train-front": TrainFront, "bed-double": BedDouble,
+  wifi: Wifi, smartphone: Smartphone, tv: Tv, music: Music, "book-open": BookOpen, scissors: Scissors, wrench: Wrench,
+  leaf: Leaf, "flower-2": Flower2, droplets: Droplets, flame: Flame, camera: Camera, "gamepad-2": Gamepad2,
+  headphones: Headphones, trophy: Trophy, pill: Pill, glasses: Glasses, backpack: Backpack, wallet: Wallet,
+  "piggy-bank": PiggyBank, "indian-rupee": IndianRupee, lamp: Lamp, star: Star, heart: Heart,
 };
 
 export function CategoryIcon({ icon, color, className, size = "md" }: { icon?: string | null; color?: string | null; className?: string; size?: "sm" | "md" }) {

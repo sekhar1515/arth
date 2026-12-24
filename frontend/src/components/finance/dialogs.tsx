@@ -13,7 +13,8 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Field, Input, Select } from "@/components/ui/input";
 import { CategoryPicker } from "./category-picker";
-import { CATEGORY_ICON_NAMES, CategoryIcon } from "./category-icon";
+import { CategoryPreview, CategoryStylePicker } from "./category-style-picker";
+import { suggestCategoryStyles } from "./category-icon-suggestions";
 import { AmountInput } from "@/components/ui/amount-input";
 
 function errorText(e: unknown) {
@@ -126,10 +127,21 @@ export function NewCategoryDialog({ categories, kind, open, onOpenChange, onCrea
   const qc = useQueryClient();
   const [name, setName] = useState("");
   const [parentId, setParentId] = useState("");
-  const [color, setColor] = useState("#0F766E");
-  const [icon, setIcon] = useState("tag");
+  const [color, setColor] = useState("#A855F7");
+  const [icon, setIcon] = useState("sparkles");
+  // Until the user picks an icon/colour themselves, the top name suggestion
+  // (e.g. "Fruits" -> apple red, "Sabzi" -> carrot green) applies live.
+  const [styleTouched, setStyleTouched] = useState(false);
   const [busy, setBusy] = useState(false);
   const parents = categories.filter((c) => c.kind === kind && !c.archived);
+
+  function onNameChange(value: string) {
+    setName(value);
+    if (!styleTouched) {
+      const top = suggestCategoryStyles(value)[0];
+      if (top) { setIcon(top.icon); setColor(top.color); }
+    }
+  }
 
   async function create() {
     setBusy(true);
@@ -140,6 +152,7 @@ export function NewCategoryDialog({ categories, kind, open, onOpenChange, onCrea
       onCreated?.(c);
       onOpenChange(false);
       setName("");
+      setStyleTouched(false);
     } catch (e) {
       toast.error(errorText(e));
     } finally {
@@ -151,33 +164,19 @@ export function NewCategoryDialog({ categories, kind, open, onOpenChange, onCrea
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent title={kind === "EXPENSE" ? "New spending category" : "New income category"}>
         <div className="space-y-4">
-          <Field label="Name" htmlFor="cat-name">
-            <Input id="cat-name" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} placeholder="e.g. Pet care" />
+          <Field label="Name" htmlFor="cat-name" hint="Type a name and Arth suggests a catchy icon and colour.">
+            <Input id="cat-name" value={name} maxLength={60} onChange={(e) => onNameChange(e.target.value)} placeholder="e.g. Fruits, Sabzi, Pet care" />
           </Field>
-          <Field label="Inside" htmlFor="cat-parent" hint="Choose a parent to create a subcategory.">
+          <CategoryPreview name={name} icon={icon} color={color} />
+          <Field label="Inside" htmlFor="cat-parent" hint="Choose a parent to create a subcategory. It still gets its own icon.">
             <Select id="cat-parent" value={parentId} onChange={(e) => setParentId(e.target.value)}>
               <option value="">Top level</option>
               {parents.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </Select>
           </Field>
-          {!parentId && (
-            <div className="grid grid-cols-[auto_1fr] items-end gap-4">
-              <Field label="Colour" htmlFor="cat-color">
-                <input id="cat-color" type="color" value={color} onChange={(e) => setColor(e.target.value)} className="h-10 w-14 cursor-pointer rounded-xl border border-line bg-surface p-1" />
-              </Field>
-              <div>
-                <span className="mb-1.5 block text-[13px] font-semibold text-ink-2">Icon</span>
-                <div className="flex max-h-24 flex-wrap gap-1 overflow-y-auto">
-                  {CATEGORY_ICON_NAMES.map((n) => (
-                    <button key={n} type="button" aria-label={n} aria-pressed={icon === n} onClick={() => setIcon(n)}
-                      className={`rounded-xl p-0.5 ${icon === n ? "ring-2 ring-peacock-2" : ""}`}>
-                      <CategoryIcon icon={n} color={color} size="sm" />
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-          )}
+          <CategoryStylePicker name={name} icon={icon} color={color}
+            onPick={(style) => { setStyleTouched(true); setIcon(style.icon); setColor(style.color); }}
+            onColor={(c) => { setStyleTouched(true); setColor(c); }} />
           <Button className="w-full" disabled={!name.trim() || busy} onClick={create}>Create category</Button>
         </div>
       </DialogContent>
