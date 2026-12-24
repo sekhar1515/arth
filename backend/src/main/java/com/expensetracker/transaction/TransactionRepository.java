@@ -22,6 +22,8 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID>,
     List<UUID> findIdsByAccount(@org.springframework.data.repository.query.Param("userId") UUID userId,
                                 @org.springframework.data.repository.query.Param("accountId") UUID accountId);
 
+    List<Transaction> findByUserId(UUID userId);
+
     List<Transaction> findByUserIdAndIdIn(UUID userId, Collection<UUID> ids);
 
     /** Dedup candidates: same user, direction and amount within a time window. */

@@ -63,6 +63,9 @@ export interface CategoryUsage { categories: { categoryId: string; count: number
 /** Counts per category the user actually has transactions in, so filters don't list the whole tree. */
 export const useCategoryUsage = () =>
   useQuery({ queryKey: ["category-usage"], queryFn: () => api.get<CategoryUsage>("/categories/usage") });
+export interface PaymentAppUsage { provider: string | null; count: number }
+export const usePaymentApps = () =>
+  useQuery({ queryKey: ["payment-apps"], queryFn: () => api.get<PaymentAppUsage[]>("/transactions/payment-apps") });
 export const usePreferences = () => useQuery({ queryKey: keys.preferences, queryFn: () => api.get<Preferences>("/preferences") });
 export const useReviewCount = () =>
   useQuery({ queryKey: keys.reviewCount, queryFn: () => api.get<{ count: number }>("/review/count"), refetchInterval: 60_000 });

@@ -56,12 +56,10 @@ final class DashboardQueries {
             """;
 
     static final String PAYMENT_METHODS = """
-            SELECT t.payment_method, t.payment_provider, SUM(t.amount) AS total, COUNT(*) AS n
+            SELECT t.payment_method, t.payment_provider, t.description, t.notes, t.counterparty, t.amount
             FROM transactions t
             WHERE """ + BASE + """
-              AND t.direction = 'DEBIT' AND t.kind = 'EXPENSE'
-            GROUP BY t.payment_method, t.payment_provider
-            ORDER BY total DESC
+              AND t.direction = 'DEBIT' AND t.kind = 'EXPENSE' 
             """;
 
     static final String MONTHLY = """
