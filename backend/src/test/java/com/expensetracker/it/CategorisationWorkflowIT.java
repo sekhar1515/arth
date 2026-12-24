@@ -51,6 +51,28 @@ class CategorisationWorkflowIT extends IntegrationTestBase {
     }
 
     @Test
+    void categoryUsageListsOnlyUsedCategoriesAndParentFilterIncludesChildren() throws Exception {
+        Session s = register();
+        UUID acc = createAccount(s, "HDFC", "BANK", "4821", "0");
+        UUID veg = manual(s, acc, "DEBIT", "120.00", "2026-10-05", "Qwerty Zxcv");
+        postJson(s, "/api/transactions/" + veg + "/categorise",
+                Map.of("categoryId", categoryId(s, "Groceries > Vegetables")), 200);
+        manual(s, acc, "DEBIT", "90.00", "2026-10-06", "Qwerty Zxcv");
+
+        JsonNode usage = getJson(s, "/api/categories/usage");
+        assertEquals(1, usage.get("categories").size(), "only the used category is listed, not the whole tree");
+        assertEquals(categoryId(s, "Groceries > Vegetables").toString(),
+                usage.get("categories").get(0).get("categoryId").asText());
+        assertEquals(1, usage.get("categories").get(0).get("count").asLong());
+        assertEquals(1, usage.get("uncategorised").asLong());
+
+        JsonNode byParent = getJson(s, "/api/transactions?categoryId=" + categoryId(s, "Groceries"));
+        assertEquals(1, byParent.get("totalElements").asLong(), "parent filter includes subcategory transactions");
+        JsonNode uncategorised = getJson(s, "/api/transactions?uncategorised=true");
+        assertEquals(1, uncategorised.get("totalElements").asLong());
+    }
+
+    @Test
     void rememberingAMerchantDrivesFutureSuggestionsAndUserRulesBeatTheDictionary() throws Exception {
         Session s = register();
         putJson(s, "/api/preferences", Map.of("categorisationMode", "ALWAYS_ASK"), 200);

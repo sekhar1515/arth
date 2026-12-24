@@ -30,6 +30,12 @@ public class CategoryController {
         return service.tree(CurrentUser.id(), includeArchived);
     }
 
+    /** Transaction counts per used category, for filter dropdowns. */
+    @GetMapping("/usage")
+    public CategoryService.Usage usage() {
+        return service.usage(CurrentUser.id());
+    }
+
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public CategoryService.CategoryDto create(@RequestBody CategoryService.CategoryRequest req) {

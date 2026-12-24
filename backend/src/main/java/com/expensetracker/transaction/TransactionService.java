@@ -1,6 +1,7 @@
 package com.expensetracker.transaction;
 
 import com.expensetracker.account.AccountService;
+import com.expensetracker.account.AccountType;
 import com.expensetracker.account.FinancialAccount;
 import com.expensetracker.account.FinancialAccountRepository;
 import com.expensetracker.audit.AuditService;
@@ -117,9 +118,11 @@ public class TransactionService {
         if (req.date() == null) throw ApiException.badRequest("date is required");
         if (req.amount() == null) throw ApiException.badRequest("amount is required");
         Instant at = req.date().atTime(req.time() != null ? req.time() : LocalTime.NOON).atZone(TimeConfig.IST).toInstant();
+        AccountType accountType = accountService.require(userId, req.accountId()).getType();
         RawTransaction raw = RawTransaction.builder()
                 .account(req.accountId()).direction(req.direction()).amount(req.amount()).txnAt(at).timeKnown(req.time() != null)
-                .counterparty(req.merchant()).description(req.description()).method(req.paymentMethod()).provider(req.paymentProvider())
+                .counterparty(req.merchant()).description(req.description())
+                .method(normaliseMethod(accountType, req.paymentMethod())).provider(req.paymentProvider())
                 .category(req.categoryId()).notes(req.notes())
                 .source(SourceType.MANUAL, UUID.randomUUID().toString())
                 .build();
@@ -168,6 +171,14 @@ public class TransactionService {
         if (req.description() != null) t.setDescription(req.description());
         if (req.paymentMethod() != null) t.setPaymentMethod(req.paymentMethod());
         if (req.paymentProvider() != null) t.setPaymentProvider(req.paymentProvider().isBlank() ? null : req.paymentProvider());
+        // A card account is always paid by card, a cash account always in cash —
+        // never store CASH on a card (the old form default did exactly that).
+        AccountType finalType = accountService.require(userId, t.getAccountId()).getType();
+        PaymentMethod normalised = normaliseMethod(finalType, t.getPaymentMethod());
+        if (normalised != t.getPaymentMethod()) {
+            changes.add("payment method " + t.getPaymentMethod() + " -> " + normalised);
+            t.setPaymentMethod(normalised);
+        }
         if (req.status() != null && req.status() != t.getStatus()) {
             changes.add("status " + t.getStatus() + " -> " + req.status());
             t.setStatus(req.status());
@@ -178,6 +189,14 @@ public class TransactionService {
         if (!changes.isEmpty()) audit.record(userId, "TRANSACTION_EDITED", "transaction", id, String.join(", ", changes));
         repository.flush();
         return get(userId, id);
+    }
+
+    /** Method that makes sense for the account: card→CARD, cash→CASH, bank/wallet default UPI. */
+    static PaymentMethod normaliseMethod(AccountType type, PaymentMethod method) {
+        // RuPay credit cards run on UPI, so UPI is legitimate on a card account; Cash is not.
+        if (type == AccountType.CREDIT_CARD) return method == PaymentMethod.UPI ? PaymentMethod.UPI : PaymentMethod.CARD;
+        if (type == AccountType.CASH) return PaymentMethod.CASH;
+        return method == null ? PaymentMethod.UPI : method;
     }
 
     public record DeleteResult(int deleted, int linkedTransfersUnpaired, int sourcesDetached) {

@@ -1,13 +1,32 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
 
-export const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTMLInputElement>>(({ className, ...props }, ref) => (
+/**
+ * Native date inputs only open their calendar from the tiny picker icon; clicking the
+ * dd/mm/yyyy segments just selects a segment, which reads as broken. Open the picker on
+ * any click in the field (typing still works once it is open/closed). showPicker needs a
+ * user gesture and can throw in some browsers/iframes, so failures fall back silently.
+ */
+export function openDatePicker(el: HTMLInputElement) {
+  try {
+    el.showPicker?.();
+  } catch {
+    // Unsupported or blocked: the native icon/typing still work.
+  }
+}
+
+export const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTMLInputElement>>(({ className, onClick, ...props }, ref) => (
   <input
     ref={ref}
     className={cn(
       "min-h-11 w-full rounded-xl border border-line bg-surface px-3 text-base text-ink placeholder:text-ink-3 sm:min-h-10 sm:text-sm focus:border-peacock-2 focus:outline-none focus:ring-2 focus:ring-peacock-2/25 disabled:opacity-60",
+      props.type === "date" && "cursor-pointer",
       className,
     )}
+    onClick={(e) => {
+      if (props.type === "date" && !props.disabled && !props.readOnly) openDatePicker(e.currentTarget);
+      onClick?.(e);
+    }}
     {...props}
   />
 ));

@@ -13,9 +13,11 @@ import { TransactionDetailDialog } from "@/components/finance/transaction-detail
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import { EmptyState, ErrorState, Skeleton } from "@/components/ui/states";
-import { useAccounts, useCategories, useInvalidateMoney, useTransactions } from "@/hooks/queries";
+import { useAccounts, useCategories, useCategoryUsage, useInvalidateMoney, useTransactions } from "@/hooks/queries";
 import { api, ApiError } from "@/lib/api";
-import { inr, UPI_APPS } from "@/lib/format";
+import { inr, isoDay, UPI_APPS } from "@/lib/format";
+import { presetRange } from "@/components/finance/date-range";
+import { categoryFilterGroups } from "@/lib/category-filter";
 import type { DeleteResult, Transaction } from "@/types/api";
 
 function useDebounced<T>(value: T, ms = 300) {
@@ -52,7 +54,11 @@ function TransactionsInner() {
   const txns = useTransactions(effective);
   const accounts = useAccounts();
   const categories = useCategories();
-  const flat = (categories.data ?? []).flatMap((c) => [c, ...c.children]);
+  const usage = useCategoryUsage();
+  // Only categories this user actually has transactions in — the full seeded tree is noise here.
+  // A deep-linked/selected category stays visible even before usage loads or if it is now empty.
+  const { groups: filterGroups, counts: usedCounts } =
+    categoryFilterGroups(categories.data ?? [], usage.data?.categories ?? [], filters.categoryId);
 
   const set = (k: string, v: string) => { setFilters((f) => ({ ...f, [k]: v })); setPage(0); };
   const selection: Selection = {
@@ -90,7 +96,7 @@ function TransactionsInner() {
         from: filters.from, to: filters.to, accountId: filters.accountId, categoryId: filters.categoryId,
         merchantId: filters.merchantId, q: debouncedQ || undefined, direction: filters.direction,
         paymentMethod: filters.paymentMethod, provider: filters.provider,
-        categorisationStatus: filters.categorisationStatus,
+        categorisationStatus: filters.categorisationStatus, uncategorised: filters.uncategorised || undefined,
       }, "arth-transactions.csv");
       toast.success("Transactions CSV downloaded");
     } catch (e) {
@@ -126,15 +132,32 @@ function TransactionsInner() {
             onChange={(e) => { setQ(e.target.value); setPage(0); }} aria-label="Search transactions" />
         </div>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-8">
-          <Input type="date" aria-label="From date" value={filters.from ?? ""} onChange={(e) => set("from", e.target.value)} />
-          <Input type="date" aria-label="To date" value={filters.to ?? ""} onChange={(e) => set("to", e.target.value)} />
+          <label className="block">
+            <span className="mb-1 block text-[11px] font-semibold text-ink-3">From</span>
+            <Input type="date" aria-label="From date" title="From date — click to pick" value={filters.from ?? ""} max={filters.to || undefined} onChange={(e) => set("from", e.target.value)} />
+          </label>
+          <label className="block">
+            <span className="mb-1 block text-[11px] font-semibold text-ink-3">To</span>
+            <Input type="date" aria-label="To date" title="To date — click to pick" value={filters.to ?? ""} min={filters.from || undefined} onChange={(e) => set("to", e.target.value)} />
+          </label>
           <Select aria-label="Account" value={filters.accountId ?? ""} onChange={(e) => set("accountId", e.target.value)}>
             <option value="">All accounts</option>
             {accounts.data?.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
           </Select>
-          <Select aria-label="Category" value={filters.categoryId ?? ""} onChange={(e) => set("categoryId", e.target.value)}>
+          <Select aria-label="Category" value={filters.uncategorised ? "__uncategorised" : (filters.categoryId ?? "")}
+            onChange={(e) => {
+              const v = e.target.value;
+              setFilters((f) => ({ ...f, categoryId: v === "__uncategorised" ? "" : v, uncategorised: v === "__uncategorised" ? "true" : "" }));
+              setPage(0);
+            }}>
             <option value="">All categories</option>
-            {flat.map((c) => <option key={c.id} value={c.id}>{c.parentId ? `  ${c.name}` : c.name}</option>)}
+            {(usage.data?.uncategorised ?? 0) > 0 && <option value="__uncategorised">Uncategorised ({usage.data!.uncategorised})</option>}
+            {filterGroups.map(({ parent, children, parentCount }) => (
+              <optgroup key={parent.id} label={parent.name}>
+                <option value={parent.id}>{parent.name}{parentCount ? ` (${parentCount})` : ""}</option>
+                {children.map((c) => <option key={c.id} value={c.id}>&nbsp;&nbsp;{c.name}{usedCounts.get(c.id) ? ` (${usedCounts.get(c.id)})` : ""}</option>)}
+              </optgroup>
+            ))}
           </Select>
           <Select aria-label="Type" value={filters.direction ?? ""} onChange={(e) => set("direction", e.target.value)}>
             <option value="">In and out</option>
@@ -155,6 +178,29 @@ function TransactionsInner() {
             <option value="CONFIRMED">Confirmed by you</option>
             <option value="AUTO">Automatic</option>
           </Select>
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5" aria-label="Quick date ranges">
+          {([
+            ["This month", () => presetRange("this-month")],
+            ["Last month", () => presetRange("last-month")],
+            ["Last 30 days", () => ({ from: isoDay(new Date(Date.now() - 29 * 86400000)), to: isoDay(new Date()) })],
+          ] as const).map(([label, range]) => {
+            const r = range();
+            const active = filters.from === r.from && filters.to === r.to;
+            return (
+              <button key={label} type="button" aria-pressed={active}
+                onClick={() => { setFilters((f) => ({ ...f, from: r.from, to: r.to })); setPage(0); }}
+                className={`rounded-full border px-3 py-1 text-[13px] font-medium ${active ? "border-peacock bg-peacock text-white dark:text-[#06201f]" : "border-line bg-surface text-ink-2 hover:text-ink"}`}>
+                {label}
+              </button>
+            );
+          })}
+          {(filters.from || filters.to) && (
+            <button type="button" onClick={() => { setFilters((f) => ({ ...f, from: "", to: "" })); setPage(0); }}
+              className="rounded-full px-2 py-1 text-[13px] font-medium text-ink-3 hover:text-ink">
+              Clear dates
+            </button>
+          )}
         </div>
       </div>
 

@@ -28,6 +28,8 @@ public class UserPreferences {
     private String currency = "INR";
     @Column(nullable = false)
     private String theme = "system";
+    @Column(name = "default_upi_app", length = 30)
+    private String defaultUpiApp;
     @Column(name = "external_ai_consent", nullable = false)
     private boolean externalAiConsent;
     @Column(name = "updated_at", nullable = false)
@@ -48,6 +50,8 @@ public class UserPreferences {
     public String getCurrency() { return currency; }
     public String getTheme() { return theme; }
     public void setTheme(String theme) { this.theme = theme; touch(); }
+    public String getDefaultUpiApp() { return defaultUpiApp; }
+    public void setDefaultUpiApp(String app) { this.defaultUpiApp = app == null || app.isBlank() ? null : app.trim(); touch(); }
     public boolean isExternalAiConsent() { return externalAiConsent; }
     public void setExternalAiConsent(boolean v) { this.externalAiConsent = v; touch(); }
     public Instant getUpdatedAt() { return updatedAt; }

@@ -12,6 +12,8 @@ import { NotificationSettings } from "@/components/settings/notifications";
 import { DataPanel } from "@/components/settings/data";
 import { api, ApiError } from "@/lib/api";
 import { applyTheme } from "@/lib/theme";
+import { UPI_APPS } from "@/lib/format";
+import { Select } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import type { CategorisationMode, Preferences } from "@/types/api";
 import { LogOut } from "lucide-react";
@@ -75,6 +77,17 @@ export default function SettingsPage() {
                 <p className="text-xs text-ink-3">Your own &ldquo;always&rdquo; rules count as 99% sure; Arth&apos;s built-in merchant knowledge is 80% for known brands, 65% for generic words like &ldquo;milk&rdquo;.</p>
               </div>
             )}
+          </Panel>
+
+          <Panel title="Payments">
+            <label htmlFor="default-upi-app" className="text-sm font-semibold">Default UPI app</label>
+            <p className="mb-2 mt-1 text-[13px] text-ink-2">Preselected when you add a transaction paid by UPI — including RuPay credit card payments. You can still pick another app each time.</p>
+            <Select id="default-upi-app" className="sm:w-72" value={draft.defaultUpiApp ?? ""}
+              onChange={(e) => save({ defaultUpiApp: e.target.value || null })}>
+              <option value="">No default — ask me each time</option>
+              {UPI_APPS.map((app) => <option key={app} value={app}>{app}</option>)}
+              <option value="Bank app">Bank app / other</option>
+            </Select>
           </Panel>
 
           <Panel title="Appearance">

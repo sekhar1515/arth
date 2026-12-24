@@ -32,6 +32,14 @@ export interface Selection {
   toggleAll: (ids: string[]) => void;
 }
 
+/** Merchant-less rows get their category icon, not an "UN" monogram from the old Unknown title. */
+function TxnAvatar({ t, className }: { t: Transaction; className?: string }) {
+  if (!t.merchant && !t.counterparty && t.category) {
+    return <CategoryIcon icon={t.category.icon} color={t.category.color} className={className} />;
+  }
+  return <Monogram name={merchantName(t)} className={className} />;
+}
+
 function Check({ checked, onChange, label }: { checked: boolean; onChange: () => void; label: string }) {
   return (
     <input type="checkbox" checked={checked} onChange={onChange} onClick={(e) => e.stopPropagation()} aria-label={label}
@@ -72,7 +80,7 @@ export function TransactionTable({ rows, onOpen, selection, accountView }: { row
               </td>
               <td className={cn("px-4 py-3", accountView ? "max-w-[220px]" : "max-w-[260px]")}>
                 <button className="flex w-full items-center gap-2.5 text-left" onClick={(e) => { e.stopPropagation(); onOpen(t); }}>
-                  <Monogram name={merchantName(t)} className="size-8 rounded-xl text-[11px]" />
+                  <TxnAvatar t={t} className="size-8 rounded-xl text-[11px]" />
                   <span className="min-w-0">
                     <span className="block truncate font-semibold">{merchantName(t)}</span>
                     <span className="block truncate text-xs text-ink-3">
@@ -107,7 +115,7 @@ export function TransactionCards({ rows, onOpen, selection, selecting, accountVi
               className={cn("mb-1.5 flex w-full items-center gap-3 rounded-2xl border border-line bg-surface p-3 text-left", t.kind === "EXCLUDED" && "opacity-60",
                 selecting && selection?.selected.has(t.id) && "border-peacock bg-peacock-soft/60 opacity-100")}>
               {selecting && selection && <Check checked={selection.selected.has(t.id)} onChange={() => selection.toggle(t.id)} label={`Select ${merchantName(t)}`} />}
-              <Monogram name={merchantName(t)} className="size-10" />
+              <TxnAvatar t={t} className="size-10" />
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-semibold">{merchantName(t)}</span>
                 <span className="mt-0.5 block"><CategoryCell t={t} /></span>

@@ -2,12 +2,13 @@
 
 import { Plus, Trash2 } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { api, ApiError } from "@/lib/api";
 import { inr, isoDay, UPI_APPS } from "@/lib/format";
 import type { Account, Category, CategoryKind, Transaction } from "@/types/api";
-import { useCreateTransaction, useInvalidateMoney, useMarkTransfer, useSplit } from "@/hooks/queries";
+import { useCategoryUsage, useCreateTransaction, usePreferences, useInvalidateMoney, useMarkTransfer, useSplit } from "@/hooks/queries";
+import { isMethodLocked, rememberedMethod, rememberMethod } from "@/lib/payment-method";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -217,19 +218,49 @@ export function ManualTransactionDialog({ accounts, categories, open, onOpenChan
   accounts: Account[]; categories: Category[]; open: boolean; onOpenChange: (o: boolean) => void;
 }) {
   const create = useCreateTransaction();
+  const usage = useCategoryUsage();
+  const prefs = usePreferences();
+  const defaultUpiApp = prefs.data?.defaultUpiApp ?? null;
   const active = accounts.filter((a) => !a.archived);
-  const [form, setForm] = useState({
-    accountId: active.find((a) => a.type === "CASH")?.id ?? active[0]?.id ?? "",
-    direction: "DEBIT" as "DEBIT" | "CREDIT",
-    amount: "",
-    date: isoDay(new Date()),
-    time: "",
-    merchant: "",
-    paymentMethod: "CASH",
-    paymentProvider: "",
-    notes: "",
-    categoryId: "",
+  const [form, setForm] = useState(() => {
+    const first = active.find((a) => a.type === "BANK") ?? active[0];
+    const remembered = first ? rememberedMethod(first.id, first.type) : { method: "UPI" as const, provider: "" };
+    return {
+      accountId: first?.id ?? "",
+      direction: "DEBIT" as "DEBIT" | "CREDIT",
+      amount: "",
+      date: isoDay(new Date()),
+      time: "",
+      merchant: "",
+      paymentMethod: remembered.method as string,
+      paymentProvider: remembered.provider,
+      notes: "",
+      categoryId: "",
+    };
   });
+  // A manually chosen method sticks when switching accounts (unless the new
+  // account locks it: card/cash accounts have exactly one possible method).
+  const [methodTouched, setMethodTouched] = useState(false);
+  const account = active.find((a) => a.id === form.accountId);
+  // Preselect the user's default UPI app (Settings) when UPI has no app yet.
+  useEffect(() => {
+    if (!methodTouched && defaultUpiApp && form.paymentMethod === "UPI" && !form.paymentProvider) {
+      setForm((f) => ({ ...f, paymentProvider: defaultUpiApp }));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [defaultUpiApp]);
+  const methodLocked = isMethodLocked(account?.type);
+  function pickAccount(id: string) {
+    const next = active.find((a) => a.id === id);
+    if (!next) { set({ accountId: id }); return; }
+    if (methodLocked || isMethodLocked(next.type) || !methodTouched) {
+      const remembered = rememberedMethod(next.id, next.type);
+      set({ accountId: id, paymentMethod: remembered.method,
+        paymentProvider: remembered.provider || (remembered.method === "UPI" ? defaultUpiApp ?? "" : "") });
+    } else {
+      set({ accountId: id });
+    }
+  }
   const set = (patch: Partial<typeof form>) => setForm({ ...form, ...patch });
   const [transfer, setTransfer] = useState(false);
   // Typing a known thing ("milk", "Amul", "petrol") preselects its category
@@ -274,31 +305,53 @@ export function ManualTransactionDialog({ accounts, categories, open, onOpenChan
               onValueChange={(v) => setForm((f) => ({ ...f, amount: v }))} />
           </Field>
           <Field label="Account" htmlFor="m-account">
-            <Select id="m-account" value={form.accountId} onChange={(e) => set({ accountId: e.target.value })}>
+            <Select id="m-account" value={form.accountId} onChange={(e) => pickAccount(e.target.value)}>
               {active.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
             </Select>
           </Field>
           <Field label={form.direction === "DEBIT" ? "Paid to" : "Received from"} htmlFor="m-merchant">
             <Input id="m-merchant" value={form.merchant} onChange={(e) => { set({ merchant: e.target.value }); autoSuggest(e.target.value, form.notes, form.direction); }} placeholder="e.g. Milk, Amul, Chai stall" />
           </Field>
+          {methodLocked ? (
+            <div>
+              <span className="mb-1.5 block text-[13px] font-semibold text-ink-2">{form.direction === "DEBIT" ? "Paid with" : "Received via"}</span>
+              <p className="flex h-11 items-center rounded-xl bg-surface-2 px-3 text-sm text-ink-2">
+                Cash — automatic for this account
+              </p>
+            </div>
+          ) : (
           <Field label={form.direction === "DEBIT" ? "Paid with" : "Received via"} htmlFor="m-method">
             <Select id="m-method" value={form.paymentProvider ? `UPI:${form.paymentProvider}` : form.paymentMethod}
               onChange={(e) => {
+                setMethodTouched(true);
                 const v = e.target.value;
                 if (v.startsWith("UPI:")) set({ paymentMethod: "UPI", paymentProvider: v.slice(4) });
                 else set({ paymentMethod: v, paymentProvider: "" });
               }}>
-              <option value="CASH">Cash</option>
-              <optgroup label="UPI">
-                <option value="UPI">UPI (any app)</option>
-                {UPI_APPS.map((app) => <option key={app} value={`UPI:${app}`}>{app}</option>)}
-              </optgroup>
-              <option value="CARD">Card</option>
-              <option value="IMPS">IMPS</option>
-              <option value="NEFT">NEFT</option>
-              <option value="OTHER">Other</option>
+              {account?.type === "CREDIT_CARD" ? (<>
+                <option value="CARD">Credit card</option>
+                <optgroup label="UPI (RuPay credit card)">
+                  <option value="UPI">UPI (any app)</option>
+                  {UPI_APPS.map((app) => <option key={app} value={`UPI:${app}`}>{app}</option>)}
+                </optgroup>
+              </>) : (<>
+                <optgroup label="UPI">
+                  <option value="UPI">UPI (any app)</option>
+                  {UPI_APPS.map((app) => <option key={app} value={`UPI:${app}`}>{app}</option>)}
+                </optgroup>
+                <option value="CARD">Debit card</option>
+                <option value="IMPS">IMPS</option>
+                <option value="NEFT">NEFT</option>
+                <option value="NACH">Auto-debit (NACH)</option>
+                <option value="CHEQUE">Cheque</option>
+                <option value="OTHER">Other</option>
+              </>)}
             </Select>
           </Field>
+          )}
+          {!defaultUpiApp && form.paymentMethod === "UPI" && (
+            <p className="text-[13px] text-ink-2 sm:col-span-2">Pick your UPI app once — Arth will remember it as your default (change anytime in Settings → Payments).</p>
+          )}
           <Field label="Date" htmlFor="m-date">
             <Input id="m-date" type="date" value={form.date} max={isoDay(new Date())} onChange={(e) => set({ date: e.target.value })} />
           </Field>
@@ -307,7 +360,7 @@ export function ManualTransactionDialog({ accounts, categories, open, onOpenChan
           </Field>
           <div className="sm:col-span-2">
             <span className="mb-1.5 block text-[13px] font-semibold text-ink-2">Category (optional: leave empty to review later)</span>
-            <CategoryPicker categories={categories} kind={form.direction === "DEBIT" ? "EXPENSE" : "INCOME"} value={form.categoryId || null} compact
+            <CategoryPicker categories={categories} kind={form.direction === "DEBIT" ? "EXPENSE" : "INCOME"} value={form.categoryId || null} compact usage={usage.data?.categories} suggestedId={autoCategoryPath ? form.categoryId : null}
               onChange={(id) => { setCategoryTouched(true); setAutoCategoryPath(null); set({ categoryId: id === form.categoryId ? "" : id }); }} />
             {autoCategoryPath && form.categoryId && (
               <p className="mt-1.5 text-[13px] text-ink-2">Arth knows this one: filed under <span className="font-semibold text-ink">{autoCategoryPath}</span>. Tap another category to change it.</p>
@@ -322,7 +375,11 @@ export function ManualTransactionDialog({ accounts, categories, open, onOpenChan
             ...form, time: form.time ? form.time + ":00" : null, categoryId: form.categoryId || null, merchant: form.merchant.trim() || null, notes: form.notes.trim() || null,
             paymentProvider: form.paymentProvider || null,
           }, {
-            onSuccess: () => { toast.success("Transaction added"); onOpenChange(false); set({ amount: "", merchant: "", notes: "", categoryId: "" }); },
+            onSuccess: () => { rememberMethod(form.accountId, form.paymentMethod as never, form.paymentProvider);
+              if (!defaultUpiApp && form.paymentMethod === "UPI" && form.paymentProvider) {
+                api.put("/preferences", { defaultUpiApp: form.paymentProvider }).catch(() => undefined);
+              }
+              toast.success("Transaction added"); onOpenChange(false); set({ amount: "", merchant: "", notes: "", categoryId: "" }); },
             onError: (e) => toast.error(errorText(e)),
           })}>
           Add transaction
