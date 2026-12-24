@@ -119,6 +119,14 @@ export function useBulkConfirm() {
   });
 }
 
+export function useRecheckUnknown() {
+  const invalidate = useInvalidateMoney();
+  return useMutation({
+    mutationFn: () => api.post<{ checked: number; categorised: number; suggested: number; stillUnknown: number }>("/review/recheck-unknown", {}),
+    onSuccess: invalidate,
+  });
+}
+
 export function useMarkTransfer() {
   const invalidate = useInvalidateMoney();
   return useMutation({

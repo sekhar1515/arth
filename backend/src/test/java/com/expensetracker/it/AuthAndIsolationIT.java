@@ -30,7 +30,7 @@ class AuthAndIsolationIT extends IntegrationTestBase {
         assertEquals(email, getJson(s, "/api/auth/me").get("email").asText());
         assertTrue(getJson(s, "/api/categories").size() >= 20, "default categories seeded");
         assertEquals("CASH", getJson(s, "/api/accounts").get(0).get("type").asText());
-        assertEquals("ALWAYS_ASK", getJson(s, "/api/preferences").get("categorisationMode").asText());
+        assertEquals("SEMI_AUTOMATIC", getJson(s, "/api/preferences").get("categorisationMode").asText(), "new users: known merchants file themselves");
     }
 
     @Test

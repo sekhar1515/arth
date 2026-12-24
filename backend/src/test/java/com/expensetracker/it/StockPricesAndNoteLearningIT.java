@@ -43,7 +43,7 @@ class StockPricesAndNoteLearningIT extends IntegrationTestBase {
         assertEquals("Household Help", find(s, "maid").get("suggestedCategory").get("name").asText());
         assertEquals("Personal Care", find(s, "haircut").get("suggestedCategory").get("name").asText());
         assertEquals("Freelancing", find(s, "freelance").get("suggestedCategory").get("name").asText());
-        assertEquals("PENDING", find(s, "maid").get("categorisationStatus").asText(), "default mode still asks before filing");
+        assertEquals("AUTO", find(s, "maid").get("categorisationStatus").asText(), "clear note (92%) files itself by default");
     }
 
     @Test

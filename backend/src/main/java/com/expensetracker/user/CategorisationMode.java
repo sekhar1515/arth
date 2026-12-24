@@ -1,6 +1,6 @@
 package com.expensetracker.user;
 
-/** How new transactions are categorised. Default ALWAYS_ASK: nothing is finalised without user approval. */
+/** How new transactions are categorised. Default for new users: SEMI_AUTOMATIC at 80% (known merchants file themselves). */
 public enum CategorisationMode {
     /** Every transaction waits for confirmation (a suggestion is still shown). */
     ALWAYS_ASK,

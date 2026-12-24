@@ -14,7 +14,7 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Field, Input, Select } from "@/components/ui/input";
 import { CategoryPicker } from "./category-picker";
 import { CategoryPreview, CategoryStylePicker } from "./category-style-picker";
-import { suggestCategoryStyles } from "./category-icon-suggestions";
+import { knownCategoryFor, suggestCategoryStyles } from "./category-icon-suggestions";
 import { AmountInput } from "@/components/ui/amount-input";
 
 function errorText(e: unknown) {
@@ -121,6 +121,18 @@ export function TransferDialog({ txn, accounts, open, onOpenChange, onDone }: {
   );
 }
 
+/** Finds an existing category by default path ("Groceries > Vegetables"), falling back to the parent. */
+function resolveKnownCategory(categories: Category[], path: string, kind: CategoryKind): Category | null {
+  const [parentName, childName] = path.split(" > ");
+  const parent = categories.find((c) => c.kind === kind && !c.archived && c.name.toLowerCase() === parentName.toLowerCase());
+  if (!parent) return null;
+  if (childName) {
+    const child = parent.children.find((c) => !c.archived && c.name.toLowerCase() === childName.toLowerCase());
+    if (child) return child;
+  }
+  return parent;
+}
+
 export function NewCategoryDialog({ categories, kind, open, onOpenChange, onCreated }: {
   categories: Category[]; kind: CategoryKind; open: boolean; onOpenChange: (o: boolean) => void; onCreated?: (c: Category) => void;
 }) {
@@ -134,6 +146,9 @@ export function NewCategoryDialog({ categories, kind, open, onOpenChange, onCrea
   const [styleTouched, setStyleTouched] = useState(false);
   const [busy, setBusy] = useState(false);
   const parents = categories.filter((c) => c.kind === kind && !c.archived);
+  const known = knownCategoryFor(name);
+  const knownCategory = known ? resolveKnownCategory(categories, known.path, kind) : null;
+  const knownParentId = knownCategory ? (knownCategory.parentId ?? knownCategory.id) : "";
 
   function onNameChange(value: string) {
     setName(value);
@@ -168,6 +183,20 @@ export function NewCategoryDialog({ categories, kind, open, onOpenChange, onCrea
             <Input id="cat-name" value={name} maxLength={60} onChange={(e) => onNameChange(e.target.value)} placeholder="e.g. Fruits, Sabzi, Pet care" />
           </Field>
           <CategoryPreview name={name} icon={icon} color={color} />
+          {known && knownCategory && name.trim().toLowerCase() !== knownCategory.name.toLowerCase() && (
+            <div className="rounded-2xl bg-peacock-soft p-3 text-sm">
+              <p><span className="font-semibold capitalize">{known.item}</span> usually goes under{" "}
+                <span className="font-semibold">{knownCategory.path}</span> — no need to create a new category.</p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <Button size="sm" onClick={() => { toast.success(`${name.trim()} goes under ${knownCategory.path}`); onCreated?.(knownCategory); onOpenChange(false); }}>
+                  Use {knownCategory.path}
+                </Button>
+                <Button size="sm" variant="outline" onClick={() => setParentId(knownParentId)}>
+                  Create under {knownCategory.path.split(" > ")[0]}
+                </Button>
+              </div>
+            </div>
+          )}
           <Field label="Inside" htmlFor="cat-parent" hint="Choose a parent to create a subcategory. It still gets its own icon.">
             <Select id="cat-parent" value={parentId} onChange={(e) => setParentId(e.target.value)}>
               <option value="">Top level</option>
@@ -203,6 +232,17 @@ export function ManualTransactionDialog({ accounts, categories, open, onOpenChan
   });
   const set = (patch: Partial<typeof form>) => setForm({ ...form, ...patch });
   const [transfer, setTransfer] = useState(false);
+  // Typing a known thing ("milk", "Amul", "petrol") preselects its category
+  // until the user picks one themselves.
+  const [categoryTouched, setCategoryTouched] = useState(false);
+  const [autoCategoryPath, setAutoCategoryPath] = useState<string | null>(null);
+  function autoSuggest(merchant: string, notes: string, direction: "DEBIT" | "CREDIT") {
+    if (categoryTouched) return;
+    const known = knownCategoryFor(`${merchant} ${notes}`);
+    const cat = known ? resolveKnownCategory(categories, known.path, direction === "DEBIT" ? "EXPENSE" : "INCOME") : null;
+    setAutoCategoryPath(cat ? cat.path : null);
+    setForm((f) => ({ ...f, categoryId: cat ? cat.id : "" }));
+  }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -220,7 +260,7 @@ export function ManualTransactionDialog({ accounts, categories, open, onOpenChan
             const on = d === "TRANSFER" ? transfer : !transfer && form.direction === d;
             return (
               <button key={d} role="radio" aria-checked={on}
-                onClick={() => { if (d === "TRANSFER") setTransfer(true); else { setTransfer(false); set({ direction: d, categoryId: "" }); } }}
+                onClick={() => { if (d === "TRANSFER") setTransfer(true); else { setTransfer(false); setCategoryTouched(false); setAutoCategoryPath(null); set({ direction: d, categoryId: "" }); } }}
                 className={`flex-1 rounded-full py-1.5 text-sm font-semibold ${on ? "bg-surface shadow-lift" : "text-ink-2"}`}>
                 {d === "DEBIT" ? "Money out" : d === "CREDIT" ? "Money in" : "Transfer"}
               </button>
@@ -239,7 +279,7 @@ export function ManualTransactionDialog({ accounts, categories, open, onOpenChan
             </Select>
           </Field>
           <Field label={form.direction === "DEBIT" ? "Paid to" : "Received from"} htmlFor="m-merchant">
-            <Input id="m-merchant" value={form.merchant} onChange={(e) => set({ merchant: e.target.value })} placeholder="e.g. Chai stall" />
+            <Input id="m-merchant" value={form.merchant} onChange={(e) => { set({ merchant: e.target.value }); autoSuggest(e.target.value, form.notes, form.direction); }} placeholder="e.g. Milk, Amul, Chai stall" />
           </Field>
           <Field label={form.direction === "DEBIT" ? "Paid with" : "Received via"} htmlFor="m-method">
             <Select id="m-method" value={form.paymentProvider ? `UPI:${form.paymentProvider}` : form.paymentMethod}
@@ -268,10 +308,13 @@ export function ManualTransactionDialog({ accounts, categories, open, onOpenChan
           <div className="sm:col-span-2">
             <span className="mb-1.5 block text-[13px] font-semibold text-ink-2">Category (optional: leave empty to review later)</span>
             <CategoryPicker categories={categories} kind={form.direction === "DEBIT" ? "EXPENSE" : "INCOME"} value={form.categoryId || null} compact
-              onChange={(id) => set({ categoryId: id === form.categoryId ? "" : id })} />
+              onChange={(id) => { setCategoryTouched(true); setAutoCategoryPath(null); set({ categoryId: id === form.categoryId ? "" : id }); }} />
+            {autoCategoryPath && form.categoryId && (
+              <p className="mt-1.5 text-[13px] text-ink-2">Arth knows this one: filed under <span className="font-semibold text-ink">{autoCategoryPath}</span>. Tap another category to change it.</p>
+            )}
           </div>
           <Field label="Note" htmlFor="m-note">
-            <Input id="m-note" value={form.notes} onChange={(e) => set({ notes: e.target.value })} />
+            <Input id="m-note" value={form.notes} onChange={(e) => { set({ notes: e.target.value }); autoSuggest(form.merchant, e.target.value, form.direction); }} />
           </Field>
         </div>
         <Button className="mt-5 w-full" disabled={!form.amount || Number(form.amount) <= 0 || !form.accountId || create.isPending}

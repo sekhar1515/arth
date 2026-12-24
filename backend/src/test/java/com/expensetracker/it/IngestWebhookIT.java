@@ -33,7 +33,7 @@ class IngestWebhookIT extends IntegrationTestBase {
         JsonNode tx = txn(s, UUID.fromString(r.get("transactionId").asText()));
         assertEquals(hdfc.toString(), tx.get("account").get("id").asText());
         assertEquals("Zomato", tx.get("merchant").get("name").asText());
-        assertEquals("PENDING", tx.get("categorisationStatus").asText());
+        assertEquals("AUTO", tx.get("categorisationStatus").asText(), "known merchant Zomato files itself by default");
         assertEquals("SMS", tx.get("sources").get(0).asText());
 
         // the same SMS delivered twice is idempotent

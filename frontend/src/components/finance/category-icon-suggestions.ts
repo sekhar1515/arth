@@ -146,3 +146,74 @@ export function suggestCategoryStyles(name: string, limit = 4): CategoryStyleSug
   }
   return out;
 }
+
+/**
+ * Known everyday items -> the category they already belong to, mirroring the
+ * backend keyword/note dictionaries. Typing "milk" should not mean creating a
+ * Milk category or hunting through the picker: Arth knows it is Groceries.
+ */
+export interface KnownCategory {
+  /** The word/phrase that matched, e.g. "milk". */
+  item: string;
+  /** Default category path, e.g. "Groceries" or "Groceries > Vegetables". */
+  path: string;
+}
+
+const KNOWN_ITEMS: { keywords: string[]; path: string }[] = [
+  { keywords: ["sabzi", "sabji", "vegetable", "vegetables", "veggies", "tomato", "onion", "potato", "aloo"], path: "Groceries > Vegetables" },
+  { keywords: ["fruit", "fruits", "banana", "mango", "apple", "grapes", "papaya", "coconut"], path: "Groceries > Fruits" },
+  { keywords: ["milk", "doodh", "curd", "paneer", "ghee", "dairy", "amul", "mother dairy", "country delight", "eggs", "egg", "atta", "rice", "dal", "kirana", "groceries", "grocery", "provisions", "ration", "chicken", "mutton", "fish", "meat", "licious", "blinkit", "zepto", "bigbasket", "dmart", "instamart"], path: "Groceries" },
+  { keywords: ["petrol", "diesel", "fuel", "cng"], path: "Fuel" },
+  { keywords: ["haircut", "salon", "spa", "parlour", "parlor", "grooming", "shampoo", "soap", "nykaa"], path: "Personal Care" },
+  { keywords: ["gym", "yoga", "fitness", "cultfit", "cult fit"], path: "Hobbies" },
+  { keywords: ["chai", "coffee", "cafe", "bakery", "cake"], path: "Food & Dining > Cafes" },
+  { keywords: ["swiggy", "zomato", "food delivery"], path: "Food & Dining > Food Delivery" },
+  { keywords: ["biryani", "lunch", "dinner", "breakfast", "restaurant", "mithai", "sweets", "haldiram"], path: "Food & Dining > Restaurants" },
+  { keywords: ["medicine", "medicines", "dawai", "pharmacy", "chemist", "tablets"], path: "Medical > Pharmacy" },
+  { keywords: ["doctor", "hospital", "clinic", "dentist", "lab test", "blood test", "thyrocare"], path: "Medical > Doctor & Hospital" },
+  { keywords: ["recharge", "mobile bill", "phone bill", "dth", "jio", "airtel"], path: "Bills & Utilities > Mobile Recharge" },
+  { keywords: ["electricity", "electric bill", "current bill", "bijli", "bescom"], path: "Bills & Utilities > Electricity" },
+  { keywords: ["wifi", "wi fi", "broadband", "internet", "fiber", "fibre"], path: "Bills & Utilities > Internet" },
+  { keywords: ["water bill", "water can", "bisleri"], path: "Bills & Utilities > Water" },
+  { keywords: ["gas cylinder", "lpg", "cylinder", "indane"], path: "Bills & Utilities > Gas" },
+  { keywords: ["rent", "house rent", "kiraya", "nobroker"], path: "Rent" },
+  { keywords: ["maid", "cook", "house help", "driver salary", "bai"], path: "Household Help" },
+  { keywords: ["movie", "movies", "cinema", "bookmyshow", "pvr", "inox"], path: "Entertainment > Movies & Events" },
+  { keywords: ["flight", "flights", "indigo", "air india"], path: "Travel > Flights" },
+  { keywords: ["hotel", "hotels", "oyo", "airbnb"], path: "Travel > Hotels" },
+  { keywords: ["train ticket", "irctc"], path: "Travel > Trains" },
+  { keywords: ["cab", "taxi", "uber", "ola", "rapido", "auto rickshaw"], path: "Transportation > Cab & Auto" },
+  { keywords: ["metro", "bus", "bus pass"], path: "Transportation > Public Transport" },
+  { keywords: ["parking", "toll", "fastag"], path: "Transportation > Parking & Tolls" },
+  { keywords: ["clothes", "clothing", "shirt", "jeans", "shoes", "saree", "myntra", "ajio"], path: "Shopping > Clothing" },
+  { keywords: ["laptop", "headphones", "electronics", "charger", "croma"], path: "Shopping > Electronics" },
+  { keywords: ["amazon", "flipkart", "meesho", "online shopping"], path: "Shopping > Online Shopping" },
+  { keywords: ["netflix", "spotify", "hotstar", "subscription", "chatgpt", "claude", "icloud", "google one", "github"], path: "Subscriptions" },
+  { keywords: ["school", "college", "tuition", "course", "books", "fees", "udemy", "coursera"], path: "Education" },
+  { keywords: ["insurance", "premium", "policy", "lic"], path: "Insurance" },
+  { keywords: ["sip", "mutual fund", "groww"], path: "Investments > SIP & Mutual Funds" },
+  { keywords: ["stocks", "shares", "zerodha", "demat"], path: "Investments > Stocks" },
+  { keywords: ["emi", "loan", "home loan", "car loan"], path: "EMI & Loans" },
+  { keywords: ["income tax", "advance tax", "property tax", "tax"], path: "Tax Payments" },
+  { keywords: ["gift", "birthday", "shagun", "wedding gift"], path: "Gifts" },
+  { keywords: ["pooja", "puja", "temple", "mandir", "prasadam", "hundi"], path: "Temple & Pooja" },
+  { keywords: ["donation", "donate", "charity"], path: "Donations" },
+  { keywords: ["salary", "payroll"], path: "Salary" },
+];
+
+/** Longest known phrase in the text wins ("mother dairy" beats "dairy"). Null when Arth doesn't know it. */
+export function knownCategoryFor(text: string): KnownCategory | null {
+  const words = tokens(text);
+  if (words.length === 0) return null;
+  const phrase = ` ${words.join(" ")} `;
+  let best: KnownCategory | null = null;
+  for (const rule of KNOWN_ITEMS) {
+    for (const keyword of rule.keywords) {
+      const kw = tokens(keyword).join(" ");
+      if (phrase.includes(` ${kw} `) && (best === null || kw.length > best.item.length)) {
+        best = { item: kw, path: rule.path };
+      }
+    }
+  }
+  return best;
+}
