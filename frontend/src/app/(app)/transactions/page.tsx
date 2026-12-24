@@ -15,7 +15,8 @@ import { Input, Select } from "@/components/ui/input";
 import { EmptyState, ErrorState, Skeleton } from "@/components/ui/states";
 import { useAccounts, useCategories, useCategoryUsage, useInvalidateMoney, useTransactions } from "@/hooks/queries";
 import { api, ApiError } from "@/lib/api";
-import { inr, UPI_APPS } from "@/lib/format";
+import { inr, isoDay, UPI_APPS } from "@/lib/format";
+import { presetRange } from "@/components/finance/date-range";
 import { categoryFilterGroups } from "@/lib/category-filter";
 import type { DeleteResult, Transaction } from "@/types/api";
 
@@ -131,8 +132,14 @@ function TransactionsInner() {
             onChange={(e) => { setQ(e.target.value); setPage(0); }} aria-label="Search transactions" />
         </div>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-8">
-          <Input type="date" aria-label="From date" value={filters.from ?? ""} onChange={(e) => set("from", e.target.value)} />
-          <Input type="date" aria-label="To date" value={filters.to ?? ""} onChange={(e) => set("to", e.target.value)} />
+          <label className="block">
+            <span className="mb-1 block text-[11px] font-semibold text-ink-3">From</span>
+            <Input type="date" aria-label="From date" title="From date — click to pick" value={filters.from ?? ""} max={filters.to || undefined} onChange={(e) => set("from", e.target.value)} />
+          </label>
+          <label className="block">
+            <span className="mb-1 block text-[11px] font-semibold text-ink-3">To</span>
+            <Input type="date" aria-label="To date" title="To date — click to pick" value={filters.to ?? ""} min={filters.from || undefined} onChange={(e) => set("to", e.target.value)} />
+          </label>
           <Select aria-label="Account" value={filters.accountId ?? ""} onChange={(e) => set("accountId", e.target.value)}>
             <option value="">All accounts</option>
             {accounts.data?.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
@@ -171,6 +178,29 @@ function TransactionsInner() {
             <option value="CONFIRMED">Confirmed by you</option>
             <option value="AUTO">Automatic</option>
           </Select>
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5" aria-label="Quick date ranges">
+          {([
+            ["This month", () => presetRange("this-month")],
+            ["Last month", () => presetRange("last-month")],
+            ["Last 30 days", () => ({ from: isoDay(new Date(Date.now() - 29 * 86400000)), to: isoDay(new Date()) })],
+          ] as const).map(([label, range]) => {
+            const r = range();
+            const active = filters.from === r.from && filters.to === r.to;
+            return (
+              <button key={label} type="button" aria-pressed={active}
+                onClick={() => { setFilters((f) => ({ ...f, from: r.from, to: r.to })); setPage(0); }}
+                className={`rounded-full border px-3 py-1 text-[13px] font-medium ${active ? "border-peacock bg-peacock text-white dark:text-[#06201f]" : "border-line bg-surface text-ink-2 hover:text-ink"}`}>
+                {label}
+              </button>
+            );
+          })}
+          {(filters.from || filters.to) && (
+            <button type="button" onClick={() => { setFilters((f) => ({ ...f, from: "", to: "" })); setPage(0); }}
+              className="rounded-full px-2 py-1 text-[13px] font-medium text-ink-3 hover:text-ink">
+              Clear dates
+            </button>
+          )}
         </div>
       </div>
 

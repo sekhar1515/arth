@@ -2,6 +2,7 @@
 
 import { isoDay } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { openDatePicker } from "@/components/ui/input";
 
 export type Range = { from: string; to: string; preset: Preset };
 export type Preset = "this-month" | "last-month" | "3-months" | "year" | "custom";
@@ -55,13 +56,13 @@ export function DateRangePicker({ value, onChange }: { value: Range; onChange: (
         ))}
       </div>
       <div className="flex items-center gap-1 text-[13px]">
-        <input type="date" aria-label="From" value={value.from} max={value.to}
+        <input type="date" aria-label="From" value={value.from} max={value.to} onClick={(e) => openDatePicker(e.currentTarget)}
           onChange={(e) => e.target.value && onChange({ ...value, from: e.target.value, preset: "custom" })}
-          className="h-9 rounded-full border border-line bg-surface px-3 text-ink" />
+          className="h-9 cursor-pointer rounded-full border border-line bg-surface px-3 text-ink" />
         <span className="text-ink-3">to</span>
-        <input type="date" aria-label="To" value={value.to} min={value.from}
+        <input type="date" aria-label="To" value={value.to} min={value.from} onClick={(e) => openDatePicker(e.currentTarget)}
           onChange={(e) => e.target.value && onChange({ ...value, to: e.target.value, preset: "custom" })}
-          className="h-9 rounded-full border border-line bg-surface px-3 text-ink" />
+          className="h-9 cursor-pointer rounded-full border border-line bg-surface px-3 text-ink" />
       </div>
     </div>
   );
