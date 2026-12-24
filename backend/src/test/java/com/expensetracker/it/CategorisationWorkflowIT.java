@@ -161,7 +161,9 @@ class CategorisationWorkflowIT extends IntegrationTestBase {
         postJson(s, "/api/transactions/" + t + "/categorise", Map.of("categoryId", categoryId(s, "Groceries")), 200);
         postJson(s, "/api/transactions/" + t + "/categorise", Map.of("categoryId", categoryId(s, "Food & Dining > Food Delivery")), 200);
         JsonNode history = getJson(s, "/api/transactions/" + t).get("history");
-        assertEquals(2, history.size());
-        assertEquals("Groceries", history.get(1).get("from").get("name").asText());
+        // auto-filed on arrival (known merchant), then the two user decisions
+        assertEquals(3, history.size());
+        assertEquals("AUTO_CATEGORISED", history.get(0).get("action").asText());
+        assertEquals("Groceries", history.get(2).get("from").get("name").asText());
     }
 }
