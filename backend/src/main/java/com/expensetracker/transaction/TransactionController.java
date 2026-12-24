@@ -65,6 +65,11 @@ public class TransactionController {
         return service.list(CurrentUser.id(), filter, pageable(page, size, sort, dir));
     }
 
+    @GetMapping("/transactions/payment-apps")
+    public java.util.List<TransactionService.PaymentAppUsage> paymentApps() {
+        return service.paymentApps(CurrentUser.id());
+    }
+
     @GetMapping("/review")
     public PageResponse<TransactionDtos.TransactionDto> review(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,

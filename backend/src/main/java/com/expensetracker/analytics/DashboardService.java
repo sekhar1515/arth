@@ -124,10 +124,19 @@ public class DashboardService {
         jdbc.query(DashboardQueries.TOP_MERCHANTS, p, rs -> {
             merchants.add(new MerchantSlice(rs.getObject("id", UUID.class), rs.getString("name"), rs.getBigDecimal("total"), rs.getLong("n")));
         });
-        List<PaymentSlice> methods = new ArrayList<>();
+        // Aggregate in Java so the app can be derived from description/notes when
+        // the user never picked one; unknown UPI stays as its own visible bucket.
+        Map<String, PaymentSlice> byApp = new java.util.LinkedHashMap<>();
         jdbc.query(DashboardQueries.PAYMENT_METHODS, p, rs -> {
-            methods.add(new PaymentSlice(rs.getString("payment_method"), rs.getString("payment_provider"), rs.getBigDecimal("total"), rs.getLong("n")));
+            String method = rs.getString("payment_method");
+            String app = com.expensetracker.transaction.PaymentAppDeriver.effectiveProvider(
+                    rs.getString("payment_provider"), rs.getString("description"), rs.getString("notes"), rs.getString("counterparty"));
+            String key = method + "|" + (app == null ? "" : app);
+            byApp.merge(key, new PaymentSlice(method, app, rs.getBigDecimal("amount"), 1),
+                    (a, b) -> new PaymentSlice(a.method(), a.provider(), a.amount().add(b.amount()), a.count() + 1));
         });
+        List<PaymentSlice> methods = byApp.values().stream()
+                .sorted((a, b) -> b.amount().compareTo(a.amount())).toList();
         Long suspected = jdbc.queryForObject(DashboardQueries.SUSPECTED_COUNT, p, Long.class);
         long needsReview = transactions.countNeedsReview(userId);
 

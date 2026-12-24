@@ -31,6 +31,6 @@ describe("dashboard cards are clickable", () => {
       <PaymentApps rows={[{ method: "UPI", provider: "PhonePe", amount: 5000, count: 3 }]} />
     </>);
     expect(screen.getByRole("link", { name: /Balance across accounts/ })).toHaveAttribute("href", "/accounts");
-    expect(screen.getByRole("link", { name: /PhonePe/ })).toHaveAttribute("href", "/transactions");
+    expect(screen.getByRole("link", { name: /PhonePe/ })).toHaveAttribute("href", "/transactions?provider=PhonePe");
   });
 });

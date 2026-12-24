@@ -31,7 +31,19 @@ final class TransactionSpecifications {
             if (f.paymentMethod() != null) p.add(cb.equal(root.get("paymentMethod"), f.paymentMethod()));
             if (f.status() != null) p.add(cb.equal(root.get("status"), f.status()));
             if (f.provider() != null && !f.provider().isBlank()) {
-                p.add(cb.equal(cb.lower(root.<String>get("paymentProvider")), f.provider().toLowerCase(Locale.ROOT)));
+                if (f.provider().equals("__unknown")) {
+                    p.add(cb.and(cb.equal(root.get("paymentMethod"), PaymentMethod.UPI),
+                            cb.isNull(root.get("paymentProvider"))));
+                } else {
+                    // Stored provider, or app named in description/notes (derived on read).
+                    String like = "%" + f.provider().toLowerCase(Locale.ROOT) + "%";
+                    p.add(cb.or(
+                            cb.equal(cb.lower(root.<String>get("paymentProvider")), f.provider().toLowerCase(Locale.ROOT)),
+                            cb.and(cb.isNull(root.get("paymentProvider")), cb.or(
+                                    cb.like(cb.lower(root.<String>get("description")), like),
+                                    cb.like(cb.lower(root.<String>get("notes")), like),
+                                    cb.like(cb.lower(root.<String>get("counterparty")), like)))));
+                }
             }
             if (f.minAmount() != null) p.add(cb.greaterThanOrEqualTo(root.<java.math.BigDecimal>get("amount"), f.minAmount()));
             if (f.maxAmount() != null) p.add(cb.lessThanOrEqualTo(root.<java.math.BigDecimal>get("amount"), f.maxAmount()));

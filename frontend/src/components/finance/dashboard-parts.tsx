@@ -216,18 +216,21 @@ export function Insights({ items }: { items: Insight[] }) {
 
 export function PaymentApps({ rows }: { rows: DashboardSummary["paymentMethods"] }) {
   const total = rows.reduce((a, r) => a + r.amount, 0) || 1;
-  const grouped = new Map<string, number>();
+  const grouped = new Map<string, { amount: number; href: string }>();
   for (const r of rows) {
-    const k = r.provider ? `${r.provider}` : METHOD_LABEL[r.method] + (r.method === "UPI" ? " (app unknown)" : "");
-    grouped.set(k, (grouped.get(k) ?? 0) + r.amount);
+    const k = r.provider ?? (r.method === "UPI" ? "App not recorded" : METHOD_LABEL[r.method]);
+    const href = r.provider ? `/transactions?provider=${encodeURIComponent(r.provider)}`
+      : r.method === "UPI" ? "/transactions?provider=__unknown" : `/transactions?paymentMethod=${r.method}`;
+    const cur = grouped.get(k);
+    grouped.set(k, { amount: (cur?.amount ?? 0) + r.amount, href });
   }
-  const list = [...grouped.entries()].sort((a, b) => b[1] - a[1]);
+  const list = [...grouped.entries()].sort((a, b) => b[1].amount - a[1].amount);
   if (list.length === 0) return <p className="py-4 text-sm text-ink-3">No spending yet.</p>;
   return (
     <ul className="space-y-2.5">
-      {list.map(([k, v]) => (
+      {list.map(([k, { amount: v, href }]) => (
         <li key={k}>
-          <Link href="/transactions" aria-label={`${k}: ${inr(v)}, see transactions`}
+          <Link href={href} aria-label={`${k}: ${inr(v)}, see transactions`}
             className="group flex items-center gap-3 rounded-xl px-1 py-1 text-sm outline-none hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-peacock-2">
             <span className="w-40 truncate text-ink-2 group-hover:underline">{k}</span>
             <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface-2">

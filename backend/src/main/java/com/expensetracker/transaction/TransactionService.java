@@ -191,6 +191,29 @@ public class TransactionService {
         return get(userId, id);
     }
 
+    public record PaymentAppUsage(String provider, long count) {
+    }
+
+    /** Apps actually present (stored or derived from text), for filter options. */
+    @Transactional(readOnly = true)
+    public List<PaymentAppUsage> paymentApps(UUID userId) {
+        Map<String, Long> counts = new HashMap<>();
+        long unknown = 0;
+        for (Transaction t : repository.findByUserId(userId)) {
+            String app = PaymentAppDeriver.effectiveProvider(t.getPaymentProvider(), t.getDescription(), t.getNotes(), t.getCounterparty());
+            if (app == null) {
+                if (t.getPaymentMethod() == PaymentMethod.UPI) unknown++;
+            } else {
+                counts.merge(app, 1L, Long::sum);
+            }
+        }
+        List<PaymentAppUsage> out = new ArrayList<>();
+        counts.entrySet().stream().sorted((a, b) -> Long.compare(b.getValue(), a.getValue()))
+                .forEach(e -> out.add(new PaymentAppUsage(e.getKey(), e.getValue())));
+        if (unknown > 0) out.add(new PaymentAppUsage(null, unknown));
+        return out;
+    }
+
     /** Method that makes sense for the account: card→CARD, cash→CASH, bank/wallet default UPI. */
     static PaymentMethod normaliseMethod(AccountType type, PaymentMethod method) {
         // RuPay credit cards run on UPI, so UPI is legitimate on a card account; Cash is not.
@@ -345,7 +368,8 @@ public class TransactionService {
                     t.getId(), t.getTxnAt(), t.isTimeKnown(), t.getAmount(), t.getCurrency(), t.getDirection(), t.getKind(), t.getStatus(),
                     a == null ? null : new TransactionDtos.AccountRef(a.getId(), a.getName(), a.getType()),
                     m == null ? null : new TransactionDtos.MerchantRef(m.getId(), m.getName()),
-                    t.getCounterparty(), t.getDescription(), t.getReferenceNumber(), t.getPaymentMethod(), t.getPaymentProvider(),
+                    t.getCounterparty(), t.getDescription(), t.getReferenceNumber(), t.getPaymentMethod(),
+                    PaymentAppDeriver.effectiveProvider(t.getPaymentProvider(), t.getDescription(), t.getNotes(), t.getCounterparty()),
                     ref(cats.get(t.getCategoryId())), t.getCategorisationStatus(), ref(cats.get(t.getSuggestedCategoryId())),
                     t.getSuggestionConfidence(), t.getSuggestionReason(), t.getDuplicateStatus(), t.getDuplicateOfId(),
                     t.getTransferGroupId(), t.getLinkedTransactionId(), t.getNotes(), t.isBusiness(),

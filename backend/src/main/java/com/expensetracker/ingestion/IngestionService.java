@@ -118,7 +118,7 @@ public class IngestionService {
         t.setDescription(raw.description());
         t.setReferenceNumber(raw.reference());
         t.setPaymentMethod(raw.method());
-        t.setPaymentProvider(raw.paymentProvider());
+        t.setPaymentProvider(com.expensetracker.transaction.PaymentAppDeriver.effectiveProvider(raw.paymentProvider(), raw.description(), raw.notes(), raw.counterparty()));
         t.setStatus(raw.status());
         t.setNotes(raw.notes());
         if (match.type() == DedupMatcher.MatchType.FUZZY) {
@@ -228,7 +228,7 @@ public class IngestionService {
             t.setTxnAt(raw.txnAt());
             t.setTimeKnown(true);
         }
-        if (t.getPaymentProvider() == null && raw.paymentProvider() != null) t.setPaymentProvider(raw.paymentProvider());
+        if (t.getPaymentProvider() == null && raw.paymentProvider() != null) t.setPaymentProvider(com.expensetracker.transaction.PaymentAppDeriver.effectiveProvider(raw.paymentProvider(), raw.description(), raw.notes(), raw.counterparty()));
         if (t.getDescription() == null && raw.description() != null) t.setDescription(raw.description());
         if (t.getNotes() == null && raw.notes() != null) t.setNotes(raw.notes());
     }
