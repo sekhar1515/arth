@@ -19,9 +19,11 @@ public class UserPreferences {
     private UUID userId;
     @Enumerated(EnumType.STRING)
     @Column(name = "categorisation_mode", nullable = false)
-    private CategorisationMode categorisationMode = CategorisationMode.ALWAYS_ASK;
+    // New users: known merchants (built-in dictionary, 80%+) file themselves; the rest wait in Review.
+    // Existing users keep whatever mode they already have — this default only applies at account creation.
+    private CategorisationMode categorisationMode = CategorisationMode.SEMI_AUTOMATIC;
     @Column(name = "auto_confidence_threshold", nullable = false, precision = 4, scale = 3)
-    private BigDecimal autoConfidenceThreshold = new BigDecimal("0.900");
+    private BigDecimal autoConfidenceThreshold = new BigDecimal("0.800");
     @Column(nullable = false, length = 3)
     private String currency = "INR";
     @Column(nullable = false)

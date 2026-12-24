@@ -85,6 +85,12 @@ public class CategorisationController {
         return transactions.get(userId, id);
     }
 
+    /** Re-run categorisation over the pending backlog with today's dictionary/rules; files the confident ones. */
+    @PostMapping("/review/recheck-unknown")
+    public CategorisationService.RecheckResult recheckUnknown() {
+        return service.recheckUnknown(CurrentUser.id());
+    }
+
     @PostMapping("/review/bulk-confirm")
     public CategorisationService.BulkResult bulkConfirm(@RequestBody BulkConfirmRequest req) {
         return service.bulkConfirm(CurrentUser.id(), req.ids());

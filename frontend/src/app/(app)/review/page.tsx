@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckCheck, Inbox, SlidersHorizontal } from "lucide-react";
+import { CheckCheck, Inbox, SlidersHorizontal, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -9,7 +9,7 @@ import { Monogram, TransactionApprovalCard } from "@/components/finance/approval
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import { EmptyState, ErrorState, Pill, Skeleton } from "@/components/ui/states";
-import { useAccounts, useBulkConfirm, useCategories, useReview } from "@/hooks/queries";
+import { useAccounts, useBulkConfirm, useCategories, useRecheckUnknown, useReview } from "@/hooks/queries";
 import { formatDate, merchantName, signed, UPI_APPS } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -22,6 +22,7 @@ export default function ReviewPage() {
   const categories = useCategories();
   const accounts = useAccounts();
   const bulk = useBulkConfirm();
+  const recheck = useRecheckUnknown();
 
   const items = useMemo(() => review.data?.content ?? [], [review.data]);
   const current = items.find((t) => t.id === focusId) ?? items[0];
@@ -62,6 +63,17 @@ export default function ReviewPage() {
             <Button variant="outline" size="sm" onClick={() => setShowFilters((v) => !v)} aria-expanded={showFilters}>
               <SlidersHorizontal /> Filters
             </Button>
+            {total > 0 && (
+              <Button variant="outline" size="sm" disabled={recheck.isPending}
+                onClick={() => recheck.mutate(undefined, {
+                  onSuccess: (r) => toast.success(r.categorised > 0
+                    ? `Filed ${r.categorised} automatically${r.suggested ? `, ${r.suggested} got a suggestion` : ""}${r.stillUnknown ? `, ${r.stillUnknown} still unknown` : ""}`
+                    : r.suggested > 0 ? `${r.suggested} got a suggestion to confirm` : "No new matches — these still need you"),
+                  onError: () => toast.error("Couldn't re-check. Try again."),
+                })}>
+                <Sparkles /> {recheck.isPending ? "Re-checking…" : "Re-check unknowns"}
+              </Button>
+            )}
             {withSuggestion.length > 1 && (
               <Button variant="secondary" size="sm" disabled={bulk.isPending} onClick={() => bulkConfirm(withSuggestion.map((t) => t.id))}>
                 <CheckCheck /> Accept all {withSuggestion.length} suggestions

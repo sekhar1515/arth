@@ -60,12 +60,27 @@ public final class MerchantNormaliser {
         ALIASES.put("PHARMEASY", "PharmEasy");
         ALIASES.put("BOOKMYSHOW", "BookMyShow");
         ALIASES.put("BIG TREE ENTERTAINMENT", "BookMyShow");
+        ALIASES.put("SWIGGY INSTAMART", "Swiggy Instamart");
+        ALIASES.put("AMAZON FRESH", "Amazon Fresh");
+        ALIASES.put("AMUL", "Amul");
+        ALIASES.put("MOTHER DAIRY", "Mother Dairy");
+        ALIASES.put("COUNTRY DELIGHT", "Country Delight");
+        ALIASES.put("LICIOUS", "Licious");
+        ALIASES.put("HALDIRAM", "Haldiram's");
+        ALIASES.put("RELIANCE FRESH", "Reliance Fresh");
+        ALIASES.put("RELIANCE SMART", "Reliance Smart");
+        ALIASES.put("NOBROKER", "NoBroker");
+        ALIASES.put("CUREFIT", "Cult.fit");
+        ALIASES.put("CULTFIT", "Cult.fit");
+        ALIASES.put("THYROCARE", "Thyrocare");
+        ALIASES.put("OPENAI", "ChatGPT");
+        ALIASES.put("CHATGPT", "ChatGPT");
         ALIASES.put("DMART", "DMart");
         ALIASES.put("AVENUE SUPERMARTS", "DMart");
     }
 
     private static final Pattern NOISE = Pattern.compile(
-            "\\b(PVT|PRIVATE|LTD|LIMITED|LLP|INDIA|INDIAN|TECHNOLOGIES|TECHNOLOGY|SERVICES|SOLUTIONS|ONLINE|INTERNET|RETAIL|PAYMENTS?|COM|WWW|IN|ORDER|MUMBAI|BANGALORE|BENGALURU|DELHI|GURGAON|HYDERABAD|CHENNAI|PUNE)\\b");
+            "\\b(PVT|PRIVATE|LTD|LIMITED|LLP|INDIA|INDIAN|TECHNOLOGIES|TECHNOLOGY|SERVICES|SOLUTIONS|ONLINE|INTERNET|RETAIL|PAYMENTS?|COM|WWW|IN|ORDER|UPI|POS|ACH|NEFT|IMPS|RTGS|ATM|ECS|NACH|REF|RRN|TXN|DEBIT|CREDIT|TRANSFER|VIA|TO|FROM|DR|CR|MUMBAI|BANGALORE|BENGALURU|DELHI|GURGAON|GURUGRAM|HYDERABAD|CHENNAI|PUNE|KOLKATA|AHMEDABAD|JAIPUR|LUCKNOW|KOCHI|COIMBATORE|INDORE|NAGPUR|VISAKHAPATNAM|VIJAYAWADA)\\b");
 
     private MerchantNormaliser() {
     }
@@ -81,7 +96,10 @@ public final class MerchantNormaliser {
                 .replaceAll("[^A-Z0-9&' ]", " ")
                 .replaceAll("\\s+", " ")
                 .trim();
-        for (Map.Entry<String, String> alias : ALIASES.entrySet()) {
+        // Longest alias first: "SWIGGY INSTAMART" must beat "SWIGGY", "AMAZON FRESH" beat "AMAZON".
+        var aliases = new java.util.ArrayList<>(ALIASES.entrySet());
+        aliases.sort((a, b) -> Integer.compare(b.getKey().length(), a.getKey().length()));
+        for (Map.Entry<String, String> alias : aliases) {
             if (containsWord(upper, alias.getKey())) {
                 String brand = alias.getValue();
                 return new Normalised(brand, key(brand));

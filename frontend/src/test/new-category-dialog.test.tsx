@@ -34,3 +34,15 @@ describe("NewCategoryDialog icon suggestions", () => {
     expect(screen.getByRole("button", { name: "Use Fresh salad" })).toHaveAttribute("aria-pressed", "true");
   });
 });
+
+describe("NewCategoryDialog known items", () => {
+  it("typing milk offers the existing Groceries category instead of creating one", async () => {
+    const user = userEvent.setup();
+    const onCreated = vi.fn();
+    renderWithQuery(<NewCategoryDialog categories={[groceries]} kind="EXPENSE" open onOpenChange={() => {}} onCreated={onCreated} />);
+    await user.type(screen.getByLabelText("Name"), "Milk");
+    expect(screen.getByText(/usually goes under/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Use Groceries" }));
+    expect(onCreated).toHaveBeenCalledWith(expect.objectContaining({ id: "g1", name: "Groceries" }));
+  });
+});

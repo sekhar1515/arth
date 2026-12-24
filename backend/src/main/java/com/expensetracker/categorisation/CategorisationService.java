@@ -34,8 +34,9 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * The approval workflow. By default (ALWAYS_ASK) nothing is finalised without the user: transactions arrive
- * PENDING with a suggestion, and the user confirms, changes, splits, marks as transfer/refund or excludes them.
+ * The approval workflow. New users default to SEMI_AUTOMATIC (known merchants at 80%+ file themselves);
+ * everything else arrives PENDING with a suggestion for the user to confirm, change, split, mark as
+ * transfer/refund or exclude. Existing users keep their chosen mode.
  */
 @Service
 public class CategorisationService {
@@ -60,6 +61,12 @@ public class CategorisationService {
 
     public record BulkResult(int confirmed, int skipped) {
     }
+
+    public record RecheckResult(int checked, int categorised, int suggested, int stillUnknown) {
+    }
+
+    /** Re-check auto-files only at this confidence: built-in known merchants (0.80) and above. */
+    static final java.math.BigDecimal RECHECK_AUTO_THRESHOLD = new java.math.BigDecimal("0.800");
 
     public enum DuplicateAction { KEEP_BOTH, MERGE }
 
@@ -178,6 +185,65 @@ public class CategorisationService {
         skipped = ids.size() - confirmed; // includes ids that do not exist or belong to someone else
         audit.record(userId, "BULK_CONFIRM", "transaction", null, confirmed + " confirmed, " + skipped + " skipped");
         return new BulkResult(confirmed, skipped);
+    }
+
+
+    /**
+     * Re-runs the suggester over the pending backlog (e.g. after the built-in dictionary grew, or rules were
+     * added). High-confidence matches (known merchants, your rules/history, clear notes) are filed automatically;
+     * weaker matches become suggestions in Review; the rest stay unknown. User-triggered, so it applies whatever
+     * categorisation mode is set. Transfer hints are never auto-applied.
+     */
+    @Transactional
+    public RecheckResult recheckUnknown(UUID userId) {
+        int checked = 0;
+        int categorised = 0;
+        int suggested = 0;
+        int stillUnknown = 0;
+        for (Transaction t : transactions.findByUserIdAndCategorisationStatus(userId, CategorisationStatus.PENDING)) {
+            if (checked >= 1000) break;
+            if (t.getDuplicateStatus() != DuplicateStatus.NONE || t.getStatus() == TxnStatus.FAILED
+                    || t.getKind() == TxnKind.TRANSFER || t.getKind() == TxnKind.EXCLUDED
+                    || !splits.findByTransactionId(t.getId()).isEmpty()) {
+                continue;
+            }
+            checked++;
+            String merchantName = t.getMerchantId() == null ? t.getCounterparty()
+                    : merchants.findByIdAndUserId(t.getMerchantId(), userId).map(Merchant::getName).orElse(t.getCounterparty());
+            String description = ((t.getDescription() == null ? "" : t.getDescription()) + " "
+                    + (t.getCounterparty() == null ? "" : t.getCounterparty())).trim();
+            Optional<Suggestion> s = suggester.suggest(userId, t.getMerchantId(), merchantName, description, t.getNotes(), t.getDirection());
+            if (s.isEmpty() || !s.get().hasCategory()) {
+                stillUnknown++;
+                continue;
+            }
+            Suggestion suggestion = s.get();
+            Category category = categoryService.require(userId, suggestion.categoryId());
+            if (category.isArchived() || (t.getDirection() == Direction.DEBIT && category.getKind() == CategoryKind.INCOME)) {
+                stillUnknown++;
+                continue;
+            }
+            t.setSuggestedCategoryId(suggestion.categoryId());
+            t.setSuggestionConfidence(suggestion.confidence());
+            t.setSuggestionReason(suggestion.reason());
+            if (suggestion.confidence().compareTo(RECHECK_AUTO_THRESHOLD) >= 0) {
+                unlinkTransfer(t);
+                splits.deleteByTransactionId(t.getId());
+                UUID from = t.getCategoryId();
+                t.setCategoryId(category.getId());
+                t.setKind(kindFor(t.getDirection(), category));
+                if (t.getKind() != TxnKind.REFUND) t.setLinkedTransactionId(null);
+                t.setCategorisationStatus(CategorisationStatus.AUTO);
+                history.save(new CategorisationHistory(t.getId(), from, category.getId(), "AUTO_CATEGORISED", "SYSTEM",
+                        "Re-check unknown · " + suggestion.reason()));
+                categorised++;
+            } else {
+                suggested++;
+            }
+        }
+        audit.record(userId, "RECHECK_UNKNOWN", "transaction", null,
+                checked + " checked, " + categorised + " categorised, " + suggested + " suggested, " + stillUnknown + " still unknown");
+        return new RecheckResult(checked, categorised, suggested, stillUnknown);
     }
 
     @Transactional

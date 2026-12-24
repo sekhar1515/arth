@@ -19,7 +19,7 @@ import { LogOut } from "lucide-react";
 const MODES: { value: CategorisationMode; title: string; body: string }[] = [
   { value: "ALWAYS_ASK", title: "Always ask", body: "Every new transaction waits for you. Arth still shows its best guess." },
   { value: "SMART_SUGGESTION", title: "Smart suggestions", body: "Suggestions learned from your past choices. Nothing is filed until you confirm." },
-  { value: "SEMI_AUTOMATIC", title: "Semi-automatic", body: "Files transactions Arth is confident about, and asks about the rest." },
+  { value: "SEMI_AUTOMATIC", title: "Semi-automatic", body: "Known merchants (Swiggy, Amul, Netflix…) file themselves. Anything Arth doesn't recognise waits for you in Review." },
   { value: "FULL_AUTOMATIC", title: "Fully automatic", body: "Files everything it has a suggestion for. You can still change any of them later." },
 ];
 
@@ -59,7 +59,7 @@ export default function SettingsPage() {
               {MODES.map((m) => (
                 <button key={m.value} role="radio" aria-checked={draft.categorisationMode === m.value} onClick={() => save({ categorisationMode: m.value })}
                   className={cn("rounded-2xl border p-4 text-left transition-colors", draft.categorisationMode === m.value ? "border-peacock bg-peacock-soft" : "border-line hover:border-peacock-2/50")}>
-                  <p className="font-semibold">{m.title}{m.value === "ALWAYS_ASK" && <span className="ml-2 text-xs font-normal text-ink-3">Default</span>}</p>
+                  <p className="font-semibold">{m.title}{m.value === "SEMI_AUTOMATIC" && <span className="ml-2 text-xs font-normal text-ink-3">Default for new accounts</span>}</p>
                   <p className="mt-1 text-[13px] text-ink-2">{m.body}</p>
                 </button>
               ))}
@@ -72,7 +72,7 @@ export default function SettingsPage() {
                   onMouseUp={() => save({ autoConfidenceThreshold: draft.autoConfidenceThreshold })}
                   onKeyUp={() => save({ autoConfidenceThreshold: draft.autoConfidenceThreshold })}
                   className="mt-2 w-full accent-[var(--peacock)]" />
-                <p className="text-xs text-ink-3">Your own &ldquo;always&rdquo; rules count as 99% sure; Arth&apos;s built-in merchant knowledge is 65–80%.</p>
+                <p className="text-xs text-ink-3">Your own &ldquo;always&rdquo; rules count as 99% sure; Arth&apos;s built-in merchant knowledge is 80% for known brands, 65% for generic words like &ldquo;milk&rdquo;.</p>
               </div>
             )}
           </Panel>

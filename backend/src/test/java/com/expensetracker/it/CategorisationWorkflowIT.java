@@ -12,22 +12,48 @@ import static org.junit.jupiter.api.Assertions.*;
 class CategorisationWorkflowIT extends IntegrationTestBase {
 
     @Test
-    void defaultModeAsksForEveryTransactionButStillSuggests() throws Exception {
+    void defaultModeFilesKnownMerchantsAndAsksAboutTheRest() throws Exception {
         Session s = register();
         UUID acc = createAccount(s, "HDFC", "BANK", "4821", "0");
         UUID t = manual(s, acc, "DEBIT", "450.00", "2026-10-05", "SWIGGY");
         JsonNode tx = txn(s, t);
-        assertEquals("PENDING", tx.get("categorisationStatus").asText());
-        assertTrue(tx.get("category").isNull());
-        assertEquals("Food & Dining > Food Delivery", tx.get("suggestedCategory").get("path").asText());
-        assertTrue(tx.get("needsReview").asBoolean());
+        assertEquals("AUTO", tx.get("categorisationStatus").asText(), "known merchant files itself for new users");
+        assertEquals("Food & Dining > Food Delivery", tx.get("category").get("path").asText());
+        assertFalse(tx.get("needsReview").asBoolean());
+
+        UUID unknown = manual(s, acc, "DEBIT", "90.00", "2026-10-06", "Qwerty Zxcv");
+        JsonNode ux = txn(s, unknown);
+        assertEquals("PENDING", ux.get("categorisationStatus").asText());
+        assertTrue(ux.get("category").isNull());
         assertEquals(1, getJson(s, "/api/review/count").get("count").asLong());
         assertEquals(1, getJson(s, "/api/review").get("totalElements").asLong());
     }
 
     @Test
+    void recheckUnknownFilesTheBacklogWithTodaysDictionary() throws Exception {
+        Session s = register();
+        putJson(s, "/api/preferences", Map.of("categorisationMode", "ALWAYS_ASK"), 200);
+        UUID acc = createAccount(s, "HDFC", "BANK", "4821", "0");
+        UUID amul = manual(s, acc, "DEBIT", "60.00", "2026-10-01", "AMUL");
+        UUID milk = manual(s, acc, "DEBIT", "30.00", "2026-10-02", "MILK");
+        UUID unknown = manual(s, acc, "DEBIT", "90.00", "2026-10-03", "Qwerty Zxcv");
+        assertEquals(3, getJson(s, "/api/review/count").get("count").asLong());
+
+        JsonNode res = postJson(s, "/api/review/recheck-unknown", Map.of(), 200);
+        assertEquals(3, res.get("checked").asInt());
+        assertEquals(1, res.get("categorised").asInt(), "Amul (known brand, 80%) is filed");
+        assertEquals(1, res.get("suggested").asInt(), "milk (generic, 65%) becomes a suggestion");
+        assertEquals(1, res.get("stillUnknown").asInt());
+        assertEquals("Groceries", txn(s, amul).get("category").get("path").asText());
+        assertEquals("AUTO", txn(s, amul).get("categorisationStatus").asText());
+        assertEquals("Groceries", txn(s, milk).get("suggestedCategory").get("path").asText());
+        assertEquals("PENDING", txn(s, unknown).get("categorisationStatus").asText());
+    }
+
+    @Test
     void rememberingAMerchantDrivesFutureSuggestionsAndUserRulesBeatTheDictionary() throws Exception {
         Session s = register();
+        putJson(s, "/api/preferences", Map.of("categorisationMode", "ALWAYS_ASK"), 200);
         UUID acc = createAccount(s, "HDFC", "BANK", "4821", "0");
         UUID groceries = categoryId(s, "Groceries");
         UUID first = manual(s, acc, "DEBIT", "300.00", "2026-10-05", "SWIGGY");
@@ -47,7 +73,7 @@ class CategorisationWorkflowIT extends IntegrationTestBase {
     @Test
     void semiAutomaticCategorisesOnlyHighConfidenceSuggestions() throws Exception {
         Session s = register();
-        putJson(s, "/api/preferences", Map.of("categorisationMode", "SEMI_AUTOMATIC"), 200);
+        putJson(s, "/api/preferences", Map.of("categorisationMode", "SEMI_AUTOMATIC", "autoConfidenceThreshold", 0.90), 200);
         UUID acc = createAccount(s, "HDFC", "BANK", "4821", "0");
         UUID food = categoryId(s, "Food & Dining > Food Delivery");
 
@@ -69,6 +95,7 @@ class CategorisationWorkflowIT extends IntegrationTestBase {
     @Test
     void applyToHistoryRecategorisesTheMerchantsOtherTransactions() throws Exception {
         Session s = register();
+        putJson(s, "/api/preferences", Map.of("categorisationMode", "ALWAYS_ASK"), 200);
         UUID acc = createAccount(s, "HDFC", "BANK", "4821", "0");
         UUID a = manual(s, acc, "DEBIT", "100.00", "2026-10-01", "Sharma General Stores");
         UUID b = manual(s, acc, "DEBIT", "150.00", "2026-10-02", "SHARMA GENERAL STORES PVT LTD");
@@ -84,6 +111,7 @@ class CategorisationWorkflowIT extends IntegrationTestBase {
     @Test
     void bulkConfirmAcceptsSuggestionsAndSkipsTheRest() throws Exception {
         Session s = register();
+        putJson(s, "/api/preferences", Map.of("categorisationMode", "ALWAYS_ASK"), 200);
         UUID acc = createAccount(s, "HDFC", "BANK", "4821", "0");
         UUID uber = manual(s, acc, "DEBIT", "220.00", "2026-10-01", "UBER");
         UUID netflix = manual(s, acc, "DEBIT", "649.00", "2026-10-02", "NETFLIX");

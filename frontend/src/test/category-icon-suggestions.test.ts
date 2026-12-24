@@ -49,3 +49,23 @@ describe("suggestCategoryStyles", () => {
     }
   });
 });
+
+import { knownCategoryFor } from "@/components/finance/category-icon-suggestions";
+
+describe("knownCategoryFor", () => {
+  it("maps everyday items to their existing category", () => {
+    expect(knownCategoryFor("milk")?.path).toBe("Groceries");
+    expect(knownCategoryFor("Amul milk")?.path).toBe("Groceries");
+    expect(knownCategoryFor("sabzi")?.path).toBe("Groceries > Vegetables");
+    expect(knownCategoryFor("fruits")?.path).toBe("Groceries > Fruits");
+    expect(knownCategoryFor("petrol")?.path).toBe("Fuel");
+    expect(knownCategoryFor("haircut")?.path).toBe("Personal Care");
+    expect(knownCategoryFor("mother dairy")?.path).toBe("Groceries");
+    expect(knownCategoryFor("chatgpt")?.path).toBe("Subscriptions");
+  });
+
+  it("unknown things stay unknown", () => {
+    expect(knownCategoryFor("qwerty zxcv")).toBeNull();
+    expect(knownCategoryFor("")).toBeNull();
+  });
+});
