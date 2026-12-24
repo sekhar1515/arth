@@ -69,11 +69,21 @@ export const SOURCE_LABEL: Record<string, string> = {
   GMAIL: "Gmail", ACCOUNT_AGGREGATOR: "Account Aggregator", PHONEPE_STATEMENT: "PhonePe statement",
 };
 
-export function merchantName(t: { merchant: { name: string } | null; counterparty: string | null; description: string | null; kind: string; direction: string }): string {
-  if (t.merchant) return t.merchant.name;
-  if (t.counterparty) return t.counterparty;
+/**
+ * What to call a transaction. "Unknown" told the user nothing when Arth already knew the note or
+ * category (e.g. a ₹40 Temple & Pooja payment noted "Flowers and others"), so fall back through
+ * everything known before giving up.
+ */
+export function merchantName(t: {
+  merchant: { name: string } | null; counterparty: string | null; description: string | null; kind: string; direction: string;
+  notes?: string | null; category?: { name: string } | null;
+}): string {
+  if (t.merchant?.name?.trim()) return t.merchant.name;
+  if (t.counterparty?.trim()) return t.counterparty;
   if (t.kind === "TRANSFER") return t.direction === "DEBIT" ? "Transfer out" : "Transfer in";
-  return t.description?.slice(0, 40) || "Unknown";
+  if (t.notes?.trim()) return t.notes.trim().slice(0, 40);
+  if (t.category?.name?.trim()) return t.category.name;
+  return t.description?.trim().slice(0, 40) || "Transaction";
 }
 
 export function initials(name: string): string {

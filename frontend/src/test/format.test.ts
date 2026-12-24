@@ -27,6 +27,11 @@ describe("money formatting", () => {
   it("names merchants, transfers and unknowns", () => {
     expect(merchantName(txn())).toBe("Swiggy");
     expect(merchantName(txn({ merchant: null, counterparty: null, kind: "TRANSFER", description: null }))).toBe("Transfer out");
+    // No merchant, but Arth knows the note/category: never title it "Unknown".
+    const temple = { id: "temple", name: "Temple & Pooja", path: "Temple & Pooja", color: "#EA580C", icon: "temple" };
+    expect(merchantName(txn({ merchant: null, counterparty: null, description: null, notes: "Flowers and others", category: temple }))).toBe("Flowers and others");
+    expect(merchantName(txn({ merchant: null, counterparty: null, description: null, notes: null, category: temple }))).toBe("Temple & Pooja");
+    expect(merchantName(txn({ merchant: null, counterparty: null, description: null, notes: "  ", category: null }))).toBe("Transaction");
     expect(initials("Bharat Petroleum")).toBe("BP");
     expect(initials("Swiggy")).toBe("SW");
   });
