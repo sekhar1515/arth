@@ -11,6 +11,7 @@ import { useConfirm } from "@/components/ui/confirm";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Field, Input, Select } from "@/components/ui/input";
+import { AmountInput } from "@/components/ui/amount-input";
 import { Skeleton } from "@/components/ui/states";
 import { TransactionApprovalCard } from "./approval-card";
 import { CategoryCell } from "./transaction-list";
@@ -29,7 +30,10 @@ export function TransactionDetailDialog({ txn, categories, accounts, onClose }: 
   const [editing, setEditing] = useState(false);
   const [recat, setRecat] = useState(false);
   const t = detail.data?.transaction ?? txn;
-  const [form, setForm] = useState({ notes: t.notes ?? "", tags: t.tags.join(", "), paymentProvider: t.paymentProvider ?? "", merchant: "" });
+  const [form, setForm] = useState({ notes: t.notes ?? "", tags: t.tags.join(", "), paymentProvider: t.paymentProvider ?? "", merchant: "", amount: String(t.amount) });
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const amountBlocked = t.splits.length > 0 ? "Remove the split before changing the amount."
+    : t.transferGroupId ? "Unlink the transfer before changing the amount." : null;
   const { confirm, dialog } = useConfirm();
   const invalidate = useInvalidateMoney();
   const imported = (detail.data?.sources ?? []).some((s) => s.type !== "MANUAL");
@@ -61,12 +65,22 @@ export function TransactionDetailDialog({ txn, categories, accounts, onClose }: 
   }
 
   function save() {
+    const amount = Number(form.amount);
+    if (!amountBlocked && (!form.amount || !(amount > 0))) {
+      setSaveError("Amount must be more than ₹0.");
+      return;
+    }
+    setSaveError(null);
     update.mutate(
       {
         id: t.id, version: t.version, notes: form.notes, paymentProvider: form.paymentProvider,
         tags: form.tags.split(",").map((x) => x.trim()).filter(Boolean), ...(form.merchant ? { merchant: form.merchant } : {}),
+        ...(!amountBlocked && amount !== t.amount ? { amount: form.amount } : {}),
       },
-      { onSuccess: () => { toast.success("Saved"); setEditing(false); }, onError: (e) => toast.error(e instanceof ApiError ? e.message : "Couldn't save") },
+      {
+        onSuccess: () => { toast.success(amount !== t.amount && !amountBlocked ? `Amount updated to ${inr(amount, { paise: true })}` : "Saved"); setEditing(false); },
+        onError: (e) => setSaveError(e instanceof ApiError ? e.message : "Couldn't save. Try again."),
+      },
     );
   }
 
@@ -106,6 +120,10 @@ export function TransactionDetailDialog({ txn, categories, accounts, onClose }: 
 
             {editing ? (
               <div className="mt-5 grid gap-3 rounded-2xl border border-line p-4 sm:grid-cols-2">
+                <Field label="Amount (₹)" htmlFor="d-amount" hint={amountBlocked ?? "Fixing the amount also fixes your balance and totals."}>
+                  <AmountInput id="d-amount" value={form.amount} disabled={!!amountBlocked}
+                    onValueChange={(v) => setForm({ ...form, amount: v })} />
+                </Field>
                 <Field label="Note" htmlFor="d-note"><Input id="d-note" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></Field>
                 <Field label="Tags" htmlFor="d-tags" hint="Comma separated"><Input id="d-tags" value={form.tags} onChange={(e) => setForm({ ...form, tags: e.target.value })} /></Field>
                 <Field label="Payment app" htmlFor="d-app">
@@ -115,6 +133,7 @@ export function TransactionDetailDialog({ txn, categories, accounts, onClose }: 
                   </Select>
                 </Field>
                 <Field label="Rename merchant" htmlFor="d-merchant"><Input id="d-merchant" placeholder={merchantName(t)} value={form.merchant} onChange={(e) => setForm({ ...form, merchant: e.target.value })} /></Field>
+                {saveError && <p role="alert" className="rounded-xl bg-out-soft px-3 py-2 text-sm text-out sm:col-span-2">{saveError}</p>}
                 <div className="flex gap-2 sm:col-span-2">
                   <Button onClick={save} disabled={update.isPending}>Save changes</Button>
                   <Button variant="ghost" onClick={() => setEditing(false)}>Cancel</Button>
@@ -122,7 +141,7 @@ export function TransactionDetailDialog({ txn, categories, accounts, onClose }: 
               </div>
             ) : (
               <div className="mt-4 flex flex-wrap gap-2">
-                <Button variant="secondary" size="sm" onClick={() => setEditing(true)}>Edit note, tags or payment app</Button>
+                <Button variant="secondary" size="sm" onClick={() => { setForm({ notes: t.notes ?? "", tags: t.tags.join(", "), paymentProvider: t.paymentProvider ?? "", merchant: "", amount: String(t.amount) }); setSaveError(null); setEditing(true); }}>Edit amount, note, tags or payment app</Button>
                 <Button variant="ghost" size="sm" className="text-out hover:bg-out-soft hover:text-out" onClick={remove}><Trash2 /> Delete transaction</Button>
               </div>
             )}
