@@ -241,6 +241,7 @@ export function ManualTransactionDialog({ accounts, categories, open, onOpenChan
   // A manually chosen method sticks when switching accounts (unless the new
   // account locks it: card/cash accounts have exactly one possible method).
   const [methodTouched, setMethodTouched] = useState(false);
+  const [accountTouched, setAccountTouched] = useState(false);
   const account = active.find((a) => a.id === form.accountId);
   // Preselect the user's default UPI app (Settings) when UPI has no app yet.
   useEffect(() => {
@@ -251,6 +252,7 @@ export function ManualTransactionDialog({ accounts, categories, open, onOpenChan
   }, [defaultUpiApp]);
   const methodLocked = isMethodLocked(account?.type);
   function pickAccount(id: string) {
+    setAccountTouched(true);
     const next = active.find((a) => a.id === id);
     if (!next) { set({ accountId: id }); return; }
     if (methodLocked || isMethodLocked(next.type) || !methodTouched) {
@@ -291,7 +293,11 @@ export function ManualTransactionDialog({ accounts, categories, open, onOpenChan
             const on = d === "TRANSFER" ? transfer : !transfer && form.direction === d;
             return (
               <button key={d} role="radio" aria-checked={on}
-                onClick={() => { if (d === "TRANSFER") setTransfer(true); else { setTransfer(false); setCategoryTouched(false); setAutoCategoryPath(null); set({ direction: d, categoryId: "" }); } }}
+                onClick={() => { if (d === "TRANSFER") setTransfer(true); else { setTransfer(false); setCategoryTouched(false); setAutoCategoryPath(null);
+                  // Money in (salary/rent/interest) usually lands in a bank, not Cash.
+                  const bank = d === "CREDIT" && !accountTouched ? active.find((a) => a.type === "BANK") : undefined;
+                  if (bank && bank.id !== form.accountId) { set({ direction: d, categoryId: "" }); pickAccount(bank.id); setAccountTouched(false); }
+                  else set({ direction: d, categoryId: "" }); } }}
                 className={`flex-1 rounded-full py-1.5 text-sm font-semibold ${on ? "bg-surface shadow-lift" : "text-ink-2"}`}>
                 {d === "DEBIT" ? "Money out" : d === "CREDIT" ? "Money in" : "Transfer"}
               </button>
@@ -310,7 +316,7 @@ export function ManualTransactionDialog({ accounts, categories, open, onOpenChan
             </Select>
           </Field>
           <Field label={form.direction === "DEBIT" ? "Paid to" : "Received from"} htmlFor="m-merchant">
-            <Input id="m-merchant" value={form.merchant} onChange={(e) => { set({ merchant: e.target.value }); autoSuggest(e.target.value, form.notes, form.direction); }} placeholder="e.g. Milk, Amul, Chai stall" />
+            <Input id="m-merchant" value={form.merchant} onChange={(e) => { set({ merchant: e.target.value }); autoSuggest(e.target.value, form.notes, form.direction); }} placeholder={form.direction === "DEBIT" ? "e.g. Milk, Amul, Chai stall" : "e.g. Employer, Tenant, Bank interest"} />
           </Field>
           {methodLocked ? (
             <div>
@@ -367,7 +373,7 @@ export function ManualTransactionDialog({ accounts, categories, open, onOpenChan
             )}
           </div>
           <Field label="Note" htmlFor="m-note">
-            <Input id="m-note" value={form.notes} onChange={(e) => { set({ notes: e.target.value }); autoSuggest(form.merchant, e.target.value, form.direction); }} />
+            <Input id="m-note" placeholder={form.direction === "DEBIT" ? "e.g. Weekly sabzi" : "e.g. December salary"} value={form.notes} onChange={(e) => { set({ notes: e.target.value }); autoSuggest(form.merchant, e.target.value, form.direction); }} />
           </Field>
         </div>
         <Button className="mt-5 w-full" disabled={!form.amount || Number(form.amount) <= 0 || !form.accountId || create.isPending}
@@ -382,7 +388,7 @@ export function ManualTransactionDialog({ accounts, categories, open, onOpenChan
               toast.success("Transaction added"); onOpenChange(false); set({ amount: "", merchant: "", notes: "", categoryId: "" }); },
             onError: (e) => toast.error(errorText(e)),
           })}>
-          Add transaction
+          {form.direction === "DEBIT" ? "Add expense" : "Add income"}
         </Button>
         </>)}
         </>)}

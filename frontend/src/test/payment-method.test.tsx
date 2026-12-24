@@ -48,6 +48,18 @@ describe("payment method defaults", () => {
   });
 });
 
+describe("money in context", () => {
+  it("income placeholder and bank default, not Milk/Cash", async () => {
+    const user = userEvent.setup();
+    localStorage.clear();
+    renderWithQuery(<ManualTransactionDialog accounts={[cash, bank]} categories={categories} open onOpenChange={() => {}} />);
+    await user.click(screen.getByRole("radio", { name: "Money in" }));
+    expect(screen.getByLabelText("Received from")).toHaveAttribute("placeholder", "e.g. Employer, Tenant, Bank interest");
+    expect(screen.getByLabelText("Account")).toHaveValue("sbi");
+    expect(screen.getByLabelText("Received via")).toHaveValue("UPI");
+  });
+});
+
 describe("default UPI app", () => {
   it("preselects the user's default app for bank UPI", async () => {
     localStorage.clear();
