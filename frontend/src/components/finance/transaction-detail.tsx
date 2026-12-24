@@ -1,6 +1,6 @@
 "use client";
 
-import { Trash2 } from "lucide-react";
+import { Pencil, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { api, ApiError } from "@/lib/api";
@@ -37,6 +37,13 @@ export function TransactionDetailDialog({ txn, categories, accounts, onClose }: 
   const { confirm, dialog } = useConfirm();
   const invalidate = useInvalidateMoney();
   const imported = (detail.data?.sources ?? []).some((s) => s.type !== "MANUAL");
+  const hasMerchant = Boolean(t.merchant?.name?.trim() || t.counterparty?.trim());
+
+  function startEditing() {
+    setForm({ notes: t.notes ?? "", tags: t.tags.join(", "), paymentProvider: t.paymentProvider ?? "", merchant: "", amount: String(t.amount) });
+    setSaveError(null);
+    setEditing(true);
+  }
 
   async function remove() {
     const ok = await confirm({
@@ -92,12 +99,19 @@ export function TransactionDetailDialog({ txn, categories, accounts, onClose }: 
             categories={categories} accounts={accounts} onDone={onClose} />
         ) : (
           <>
-            <div className="flex items-end justify-between gap-4 rounded-2xl bg-surface-2 p-4">
+            <div className="flex flex-wrap items-end justify-between gap-4 rounded-2xl bg-surface-2 p-4">
               <div>
-                <p className="num text-3xl font-semibold">{signed(t.amount, t.direction)}</p>
+                <button type="button" onClick={startEditing} aria-label={`Edit transaction, amount ${signed(t.amount, t.direction)}`}
+                  className="group flex items-center gap-2 rounded-lg text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-peacock-2">
+                  <span className="num text-3xl font-semibold">{signed(t.amount, t.direction)}</span>
+                  <Pencil className="size-4 text-ink-3 transition-colors group-hover:text-peacock-2" aria-hidden />
+                </button>
                 <div className="mt-2"><CategoryCell t={t} /></div>
               </div>
-              <Button variant="outline" size="sm" onClick={() => setRecat(true)}>Change category</Button>
+              <div className="flex gap-2">
+                <Button size="sm" onClick={startEditing}><Pencil /> Edit</Button>
+                <Button variant="outline" size="sm" onClick={() => setRecat(true)}>Change category</Button>
+              </div>
             </div>
 
             {t.splits.length > 0 && (
@@ -132,7 +146,7 @@ export function TransactionDetailDialog({ txn, categories, accounts, onClose }: 
                     {UPI_APPS.map((p) => <option key={p}>{p}</option>)}
                   </Select>
                 </Field>
-                <Field label="Rename merchant" htmlFor="d-merchant"><Input id="d-merchant" placeholder={merchantName(t)} value={form.merchant} onChange={(e) => setForm({ ...form, merchant: e.target.value })} /></Field>
+                <Field label={hasMerchant ? "Rename merchant" : "Add merchant name"} htmlFor="d-merchant"><Input id="d-merchant" placeholder={hasMerchant ? merchantName(t) : "e.g. Flower shop near temple"} value={form.merchant} onChange={(e) => setForm({ ...form, merchant: e.target.value })} /></Field>
                 {saveError && <p role="alert" className="rounded-xl bg-out-soft px-3 py-2 text-sm text-out sm:col-span-2">{saveError}</p>}
                 <div className="flex gap-2 sm:col-span-2">
                   <Button onClick={save} disabled={update.isPending}>Save changes</Button>
@@ -141,7 +155,6 @@ export function TransactionDetailDialog({ txn, categories, accounts, onClose }: 
               </div>
             ) : (
               <div className="mt-4 flex flex-wrap gap-2">
-                <Button variant="secondary" size="sm" onClick={() => { setForm({ notes: t.notes ?? "", tags: t.tags.join(", "), paymentProvider: t.paymentProvider ?? "", merchant: "", amount: String(t.amount) }); setSaveError(null); setEditing(true); }}>Edit amount, note, tags or payment app</Button>
                 <Button variant="ghost" size="sm" className="text-out hover:bg-out-soft hover:text-out" onClick={remove}><Trash2 /> Delete transaction</Button>
               </div>
             )}
