@@ -17,6 +17,7 @@ const TOPICS: { key: keyof NotificationPrefs; title: string; body: string }[] = 
   { key: "cardReminders", title: "Credit card due dates", body: "Before the due date, when overdue, and when you use more than 30% of the limit" },
   { key: "unusualSpending", title: "Large payments", body: "Any single payment at or above the amount below" },
   { key: "reviewReminders", title: "Review reminder", body: "Once a week when five or more transactions need a category" },
+  { key: "investmentAlerts", title: "Investment fall alerts", body: "When your investments (or your parents') fall 2% or more in a day, 3% over 3 days, or one holding falls 5% in a day" },
 ];
 
 export function NotificationSettings() {

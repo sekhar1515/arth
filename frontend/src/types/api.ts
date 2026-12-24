@@ -456,7 +456,7 @@ export interface AssistantAnswer {
 export interface AppNotification { id: string; type: string; severity: "INFO" | "WARNING" | "CRITICAL"; title: string; body: string; link: string | null; createdAt: string; read: boolean }
 export interface NotificationPrefs {
   emailEnabled: boolean; emailAvailable: boolean; browserEnabled: boolean; budgetAlerts: boolean; billReminders: boolean; subscriptionAlerts: boolean;
-  cardReminders: boolean; unusualSpending: boolean; reviewReminders: boolean; largeTxnThreshold: number;
+  cardReminders: boolean; unusualSpending: boolean; reviewReminders: boolean; investmentAlerts: boolean; largeTxnThreshold: number;
 }
 
 export interface PlanInstallment { dueDate: string; amount: number; nav: number | null; navDate: string | null; units: number | null; transactionId: string | null }

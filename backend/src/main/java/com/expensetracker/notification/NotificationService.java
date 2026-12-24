@@ -20,7 +20,7 @@ import java.util.UUID;
 @Service
 public class NotificationService {
 
-    public enum Topic { BUDGET, BILL, SUBSCRIPTION, CARD, UNUSUAL, GOAL, REVIEW, SYSTEM }
+    public enum Topic { BUDGET, BILL, SUBSCRIPTION, CARD, UNUSUAL, GOAL, REVIEW, INVESTMENT, SYSTEM }
 
     public record NotificationDto(UUID id, String type, String severity, String title, String body, String link, Instant createdAt, boolean read) {
         static NotificationDto of(Notification n) {
@@ -30,7 +30,7 @@ public class NotificationService {
 
     public record PreferencesDto(boolean emailEnabled, boolean emailAvailable, boolean browserEnabled, boolean budgetAlerts, boolean billReminders,
                                  boolean subscriptionAlerts, boolean cardReminders, boolean unusualSpending,
-                                 boolean reviewReminders, BigDecimal largeTxnThreshold) {
+                                 boolean reviewReminders, boolean investmentAlerts, BigDecimal largeTxnThreshold) {
     }
 
     private final NotificationRepository repository;
@@ -79,6 +79,7 @@ public class NotificationService {
             case UNUSUAL -> p.isUnusualSpending();
             case GOAL -> false; // goals were removed; kept so old notifications still load
             case REVIEW -> p.isReviewReminders();
+            case INVESTMENT -> p.isInvestmentAlerts();
             case SYSTEM -> true;
         };
     }
@@ -140,6 +141,7 @@ public class NotificationService {
         p.setCardReminders(r.cardReminders());
         p.setUnusualSpending(r.unusualSpending());
         p.setReviewReminders(r.reviewReminders());
+        p.setInvestmentAlerts(r.investmentAlerts());
         if (r.largeTxnThreshold() != null) {
             if (r.largeTxnThreshold().signum() <= 0) throw ApiException.badRequest("Large transaction amount must be more than zero");
             p.setLargeTxnThreshold(r.largeTxnThreshold());
@@ -150,7 +152,7 @@ public class NotificationService {
 
     private PreferencesDto toDto(NotificationPreferences p) {
         return new PreferencesDto(p.isEmailEnabled(), mailer.available(), p.isBrowserEnabled(), p.isBudgetAlerts(), p.isBillReminders(),
-                p.isSubscriptionAlerts(), p.isCardReminders(), p.isUnusualSpending(), p.isReviewReminders(), p.getLargeTxnThreshold());
+                p.isSubscriptionAlerts(), p.isCardReminders(), p.isUnusualSpending(), p.isReviewReminders(), p.isInvestmentAlerts(), p.getLargeTxnThreshold());
     }
 
     private static String cut(String s, int n) {
