@@ -128,9 +128,10 @@ public class TransactionController {
             @RequestParam(required = false) Direction direction,
             @RequestParam(required = false) CategorisationStatus categorisationStatus,
             @RequestParam(required = false) PaymentMethod paymentMethod,
-            @RequestParam(required = false) String provider) {
+            @RequestParam(required = false) String provider,
+            @RequestParam(required = false) Boolean uncategorised) {
         var filter = new TransactionDtos.TransactionFilter(from, to, accountId, categoryId, merchantId, q, null, null,
-                direction, null, categorisationStatus, paymentMethod, provider, null, null, null);
+                direction, null, categorisationStatus, paymentMethod, provider, null, null, uncategorised);
         byte[] body = service.exportCsv(CurrentUser.id(), filter).getBytes(StandardCharsets.UTF_8);
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"arth-transactions.csv\"")

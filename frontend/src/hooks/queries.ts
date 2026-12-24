@@ -58,6 +58,11 @@ export const useMe = () => useQuery({ queryKey: keys.me, queryFn: () => api.get<
 export const useAccounts = () => useQuery({ queryKey: keys.accounts, queryFn: () => api.get<Account[]>("/accounts") });
 export const useCategories = (includeArchived = false) =>
   useQuery({ queryKey: keys.categories(includeArchived), queryFn: () => api.get<Category[]>("/categories", { includeArchived }) });
+
+export interface CategoryUsage { categories: { categoryId: string; count: number }[]; uncategorised: number }
+/** Counts per category the user actually has transactions in, so filters don't list the whole tree. */
+export const useCategoryUsage = () =>
+  useQuery({ queryKey: ["category-usage"], queryFn: () => api.get<CategoryUsage>("/categories/usage") });
 export const usePreferences = () => useQuery({ queryKey: keys.preferences, queryFn: () => api.get<Preferences>("/preferences") });
 export const useReviewCount = () =>
   useQuery({ queryKey: keys.reviewCount, queryFn: () => api.get<{ count: number }>("/review/count"), refetchInterval: 60_000 });
@@ -87,7 +92,7 @@ export const useSyncHistory = () => useQuery({ queryKey: keys.syncHistory, query
 export function useInvalidateMoney() {
   const qc = useQueryClient();
   return () => {
-    for (const k of ["transactions", "transaction", "review", "review-count", "summary", "monthly", "daily", "accounts", "rules", "integrations", "sync-history", "networth", "networth-history", "portfolio", "budgets", "recurring", "cards", "analytics"]) {
+    for (const k of ["transactions", "transaction", "category-usage", "review", "review-count", "summary", "monthly", "daily", "accounts", "rules", "integrations", "sync-history", "networth", "networth-history", "portfolio", "budgets", "recurring", "cards", "analytics"]) {
       qc.invalidateQueries({ queryKey: [k] });
     }
   };

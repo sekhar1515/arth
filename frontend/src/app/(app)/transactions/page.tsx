@@ -13,9 +13,10 @@ import { TransactionDetailDialog } from "@/components/finance/transaction-detail
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import { EmptyState, ErrorState, Skeleton } from "@/components/ui/states";
-import { useAccounts, useCategories, useInvalidateMoney, useTransactions } from "@/hooks/queries";
+import { useAccounts, useCategories, useCategoryUsage, useInvalidateMoney, useTransactions } from "@/hooks/queries";
 import { api, ApiError } from "@/lib/api";
 import { inr, UPI_APPS } from "@/lib/format";
+import { categoryFilterGroups } from "@/lib/category-filter";
 import type { DeleteResult, Transaction } from "@/types/api";
 
 function useDebounced<T>(value: T, ms = 300) {
@@ -52,7 +53,11 @@ function TransactionsInner() {
   const txns = useTransactions(effective);
   const accounts = useAccounts();
   const categories = useCategories();
-  const flat = (categories.data ?? []).flatMap((c) => [c, ...c.children]);
+  const usage = useCategoryUsage();
+  // Only categories this user actually has transactions in — the full seeded tree is noise here.
+  // A deep-linked/selected category stays visible even before usage loads or if it is now empty.
+  const { groups: filterGroups, counts: usedCounts } =
+    categoryFilterGroups(categories.data ?? [], usage.data?.categories ?? [], filters.categoryId);
 
   const set = (k: string, v: string) => { setFilters((f) => ({ ...f, [k]: v })); setPage(0); };
   const selection: Selection = {
@@ -90,7 +95,7 @@ function TransactionsInner() {
         from: filters.from, to: filters.to, accountId: filters.accountId, categoryId: filters.categoryId,
         merchantId: filters.merchantId, q: debouncedQ || undefined, direction: filters.direction,
         paymentMethod: filters.paymentMethod, provider: filters.provider,
-        categorisationStatus: filters.categorisationStatus,
+        categorisationStatus: filters.categorisationStatus, uncategorised: filters.uncategorised || undefined,
       }, "arth-transactions.csv");
       toast.success("Transactions CSV downloaded");
     } catch (e) {
@@ -132,9 +137,20 @@ function TransactionsInner() {
             <option value="">All accounts</option>
             {accounts.data?.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
           </Select>
-          <Select aria-label="Category" value={filters.categoryId ?? ""} onChange={(e) => set("categoryId", e.target.value)}>
+          <Select aria-label="Category" value={filters.uncategorised ? "__uncategorised" : (filters.categoryId ?? "")}
+            onChange={(e) => {
+              const v = e.target.value;
+              setFilters((f) => ({ ...f, categoryId: v === "__uncategorised" ? "" : v, uncategorised: v === "__uncategorised" ? "true" : "" }));
+              setPage(0);
+            }}>
             <option value="">All categories</option>
-            {flat.map((c) => <option key={c.id} value={c.id}>{c.parentId ? `  ${c.name}` : c.name}</option>)}
+            {(usage.data?.uncategorised ?? 0) > 0 && <option value="__uncategorised">Uncategorised ({usage.data!.uncategorised})</option>}
+            {filterGroups.map(({ parent, children, parentCount }) => (
+              <optgroup key={parent.id} label={parent.name}>
+                <option value={parent.id}>{parent.name}{parentCount ? ` (${parentCount})` : ""}</option>
+                {children.map((c) => <option key={c.id} value={c.id}>&nbsp;&nbsp;{c.name}{usedCounts.get(c.id) ? ` (${usedCounts.get(c.id)})` : ""}</option>)}
+              </optgroup>
+            ))}
           </Select>
           <Select aria-label="Type" value={filters.direction ?? ""} onChange={(e) => set("direction", e.target.value)}>
             <option value="">In and out</option>

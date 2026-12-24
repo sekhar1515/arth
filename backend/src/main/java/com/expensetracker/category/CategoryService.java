@@ -2,6 +2,7 @@ package com.expensetracker.category;
 
 import com.expensetracker.audit.AuditService;
 import com.expensetracker.common.ApiException;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -26,10 +27,41 @@ public class CategoryService {
 
     private final CategoryRepository repository;
     private final AuditService audit;
+    private final JdbcTemplate jdbc;
 
-    public CategoryService(CategoryRepository repository, AuditService audit) {
+    public CategoryService(CategoryRepository repository, AuditService audit, JdbcTemplate jdbc) {
         this.repository = repository;
         this.audit = audit;
+        this.jdbc = jdbc;
+    }
+
+    public record CategoryUsage(UUID categoryId, long count) {
+    }
+
+    public record Usage(List<CategoryUsage> categories, long uncategorised) {
+    }
+
+    /**
+     * How many of this user's transactions sit in each category (split lines count for their
+     * category), so filter dropdowns can offer only categories the user actually uses instead of
+     * the whole seeded tree. One grouped query; categories with no transactions are omitted.
+     */
+    @Transactional(readOnly = true)
+    public Usage usage(UUID userId) {
+        List<CategoryUsage> categories = jdbc.query("""
+                SELECT category_id, COUNT(DISTINCT txn_id) AS n FROM (
+                    SELECT id AS txn_id, category_id FROM transactions
+                    WHERE user_id = ? AND category_id IS NOT NULL
+                    UNION ALL
+                    SELECT t.id, s.category_id FROM transaction_splits s
+                    JOIN transactions t ON t.id = s.transaction_id WHERE t.user_id = ?
+                ) used GROUP BY category_id
+                """, (rs, i) -> new CategoryUsage(rs.getObject("category_id", UUID.class), rs.getLong("n")), userId, userId);
+        Long uncategorised = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM transactions WHERE user_id = ? AND category_id IS NULL"
+                        + " AND id NOT IN (SELECT transaction_id FROM transaction_splits)",
+                Long.class, userId);
+        return new Usage(categories, uncategorised == null ? 0 : uncategorised);
     }
 
     @Transactional
