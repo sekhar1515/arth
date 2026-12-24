@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Field, Input, Select } from "@/components/ui/input";
 import { AmountInput } from "@/components/ui/amount-input";
+import { isMethodLocked } from "@/lib/payment-method";
 import { Skeleton } from "@/components/ui/states";
 import { TransactionApprovalCard } from "./approval-card";
 import { CategoryCell } from "./transaction-list";
@@ -30,7 +31,7 @@ export function TransactionDetailDialog({ txn, categories, accounts, onClose }: 
   const [editing, setEditing] = useState(false);
   const [recat, setRecat] = useState(false);
   const t = detail.data?.transaction ?? txn;
-  const [form, setForm] = useState({ notes: t.notes ?? "", tags: t.tags.join(", "), paymentProvider: t.paymentProvider ?? "", merchant: "", amount: String(t.amount) });
+  const [form, setForm] = useState({ notes: t.notes ?? "", tags: t.tags.join(", "), paymentMethod: t.paymentMethod as string, paymentProvider: t.paymentProvider ?? "", merchant: "", amount: String(t.amount) });
   const [saveError, setSaveError] = useState<string | null>(null);
   const amountBlocked = t.splits.length > 0 ? "Remove the split before changing the amount."
     : t.transferGroupId ? "Unlink the transfer before changing the amount." : null;
@@ -40,7 +41,7 @@ export function TransactionDetailDialog({ txn, categories, accounts, onClose }: 
   const hasMerchant = Boolean(t.merchant?.name?.trim() || t.counterparty?.trim());
 
   function startEditing() {
-    setForm({ notes: t.notes ?? "", tags: t.tags.join(", "), paymentProvider: t.paymentProvider ?? "", merchant: "", amount: String(t.amount) });
+    setForm({ notes: t.notes ?? "", tags: t.tags.join(", "), paymentMethod: t.paymentMethod, paymentProvider: t.paymentProvider ?? "", merchant: "", amount: String(t.amount) });
     setSaveError(null);
     setEditing(true);
   }
@@ -80,7 +81,7 @@ export function TransactionDetailDialog({ txn, categories, accounts, onClose }: 
     setSaveError(null);
     update.mutate(
       {
-        id: t.id, version: t.version, notes: form.notes, paymentProvider: form.paymentProvider,
+        id: t.id, version: t.version, notes: form.notes, paymentMethod: form.paymentMethod, paymentProvider: form.paymentMethod === "UPI" || form.paymentMethod === "CARD" ? form.paymentProvider : "",
         tags: form.tags.split(",").map((x) => x.trim()).filter(Boolean), ...(form.merchant ? { merchant: form.merchant } : {}),
         ...(!amountBlocked && amount !== t.amount ? { amount: form.amount } : {}),
       },
@@ -140,12 +141,43 @@ export function TransactionDetailDialog({ txn, categories, accounts, onClose }: 
                 </Field>
                 <Field label="Note" htmlFor="d-note"><Input id="d-note" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></Field>
                 <Field label="Tags" htmlFor="d-tags" hint="Comma separated"><Input id="d-tags" value={form.tags} onChange={(e) => setForm({ ...form, tags: e.target.value })} /></Field>
-                <Field label="Payment app" htmlFor="d-app">
-                  <Select id="d-app" value={form.paymentProvider} onChange={(e) => setForm({ ...form, paymentProvider: e.target.value })}>
-                    <option value="">Not known</option>
-                    {UPI_APPS.map((p) => <option key={p}>{p}</option>)}
-                  </Select>
-                </Field>
+                {isMethodLocked(t.account?.type) ? (
+                  <div>
+                    <span className="mb-1.5 block text-[13px] font-semibold text-ink-2">Paid with</span>
+                    <p className="flex h-11 items-center rounded-xl bg-surface-2 px-3 text-sm text-ink-2">
+                      Cash — automatic for this account
+                    </p>
+                  </div>
+                ) : (
+                  <Field label="Paid with" htmlFor="d-method">
+                    <Select id="d-method" value={form.paymentProvider && form.paymentMethod === "UPI" ? `UPI:${form.paymentProvider}` : form.paymentMethod}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        if (v.startsWith("UPI:")) setForm({ ...form, paymentMethod: "UPI", paymentProvider: v.slice(4) });
+                        else setForm({ ...form, paymentMethod: v, paymentProvider: "" });
+                      }}>
+                      {t.account?.type === "CREDIT_CARD" ? (<>
+                        <option value="CARD">Credit card</option>
+                        <optgroup label="UPI (RuPay credit card)">
+                          <option value="UPI">UPI (any app)</option>
+                          {UPI_APPS.map((app) => <option key={app} value={`UPI:${app}`}>{app}</option>)}
+                        </optgroup>
+                      </>) : (<>
+                        <optgroup label="UPI">
+                          <option value="UPI">UPI (any app)</option>
+                          {UPI_APPS.map((app) => <option key={app} value={`UPI:${app}`}>{app}</option>)}
+                        </optgroup>
+                        <option value="CARD">Debit card</option>
+                        <option value="IMPS">IMPS</option>
+                        <option value="NEFT">NEFT</option>
+                        <option value="NACH">Auto-debit (NACH)</option>
+                        <option value="CHEQUE">Cheque</option>
+                        <option value="CASH">Cash</option>
+                        <option value="OTHER">Other</option>
+                      </>)}
+                    </Select>
+                  </Field>
+                )}
                 <Field label={hasMerchant ? "Rename merchant" : "Add merchant name"} htmlFor="d-merchant"><Input id="d-merchant" placeholder={hasMerchant ? merchantName(t) : "e.g. Flower shop near temple"} value={form.merchant} onChange={(e) => setForm({ ...form, merchant: e.target.value })} /></Field>
                 {saveError && <p role="alert" className="rounded-xl bg-out-soft px-3 py-2 text-sm text-out sm:col-span-2">{saveError}</p>}
                 <div className="flex gap-2 sm:col-span-2">

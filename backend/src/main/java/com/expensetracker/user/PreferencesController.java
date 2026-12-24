@@ -20,10 +20,10 @@ import java.math.BigDecimal;
 public class PreferencesController {
 
     public record PreferencesDto(CategorisationMode categorisationMode, BigDecimal autoConfidenceThreshold,
-                                 String currency, String theme, boolean externalAiConsent) {
+                                 String currency, String theme, boolean externalAiConsent, String defaultUpiApp) {
         static PreferencesDto of(UserPreferences p) {
             return new PreferencesDto(p.getCategorisationMode(), p.getAutoConfidenceThreshold(), p.getCurrency(),
-                    p.getTheme(), p.isExternalAiConsent());
+                    p.getTheme(), p.isExternalAiConsent(), p.getDefaultUpiApp());
         }
     }
 
@@ -31,7 +31,8 @@ public class PreferencesController {
             CategorisationMode categorisationMode,
             @DecimalMin("0.500") @DecimalMax("0.999") BigDecimal autoConfidenceThreshold,
             @Pattern(regexp = "light|dark|system") String theme,
-            Boolean externalAiConsent) {
+            Boolean externalAiConsent,
+            @jakarta.validation.constraints.Size(max = 30) String defaultUpiApp) {
     }
 
     private final UserPreferencesRepository repository;
@@ -59,6 +60,7 @@ public class PreferencesController {
         }
         if (req.autoConfidenceThreshold() != null) p.setAutoConfidenceThreshold(req.autoConfidenceThreshold());
         if (req.theme() != null) p.setTheme(req.theme());
+        if (req.defaultUpiApp() != null) p.setDefaultUpiApp(req.defaultUpiApp());
         if (req.externalAiConsent() != null && req.externalAiConsent() != p.isExternalAiConsent()) {
             audit.record(p.getUserId(), "EXTERNAL_AI_CONSENT", "user_preferences", p.getUserId(),
                     req.externalAiConsent() ? "granted" : "revoked");

@@ -168,6 +168,7 @@ export interface Preferences {
   currency: string;
   theme: "light" | "dark" | "system";
   externalAiConsent: boolean;
+  defaultUpiApp: string | null;
 }
 
 export interface ProviderDescriptor {
