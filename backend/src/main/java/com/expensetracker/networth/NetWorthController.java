@@ -4,6 +4,7 @@ import java.time.LocalDate;
 import com.expensetracker.auth.AppOwnerGuard;
 import com.expensetracker.auth.CurrentUser;
 import com.expensetracker.common.ApiException;
+import com.expensetracker.common.ReadCache;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -19,6 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.time.Duration;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -43,11 +45,12 @@ public class NetWorthController {
     private final LotService lots;
     private final PortfolioHistoryService portfolioHistory;
     private final AppOwnerGuard appOwner;
+    private final ReadCache cache;
 
     public NetWorthController(NetWorthService netWorth, HoldingService holdings, LiabilityService liabilities, PriceService prices,
                               StockPriceService stockPrices, PriceRefresher refresher, ManualRefreshLimiter manualRefresh,
                               InvestmentPlanService plans, InterestAccrualService interest,
-                              LotService lots, PortfolioHistoryService portfolioHistory, AppOwnerGuard appOwner) {
+                              LotService lots, PortfolioHistoryService portfolioHistory, AppOwnerGuard appOwner, ReadCache cache) {
         this.netWorth = netWorth;
         this.holdings = holdings;
         this.liabilities = liabilities;
@@ -60,6 +63,7 @@ public class NetWorthController {
         this.lots = lots;
         this.portfolioHistory = portfolioHistory;
         this.appOwner = appOwner;
+        this.cache = cache;
     }
 
     @GetMapping
@@ -68,7 +72,8 @@ public class NetWorthController {
         UUID userId = CurrentUser.id();
         interest.accrueFor(userId); // PF/PPF interest up to the last completed month
         plans.runDue(userId); // SIP/contribution debits and units that fell due (the scheduled run may not have happened)
-        return netWorth.current(userId); // also saves today's point, so history and comparisons are current
+        // 30s: prices/SIP side effects above run first; any user write evicts immediately.
+        return cache.get(userId, "networth", Duration.ofSeconds(30), () -> netWorth.current(userId));
     }
 
     /** One owner's investments on their own: SELF (yours) or PARENTS (tracked separately, not in your net worth). */
@@ -78,7 +83,7 @@ public class NetWorthController {
         UUID userId = CurrentUser.id();
         interest.accrueFor(userId);
         plans.runDue(userId); // SIP units/debits that fell due, for whichever owner's tab is open
-        var s = netWorth.portfolio(userId, owner);
+        var s = cache.get(userId, "portfolio:" + owner, Duration.ofSeconds(30), () -> netWorth.portfolio(userId, owner));
         portfolioHistory.save(userId, owner, s); // today's point, so the day's and month's change are current
         return s;
     }
@@ -87,14 +92,17 @@ public class NetWorthController {
     @GetMapping("/portfolio/history")
     public List<PortfolioHistoryService.Point> portfolioHistory(@RequestParam(defaultValue = "SELF") HoldingOwner owner,
                                                                 @RequestParam(defaultValue = "13") int months) {
-        return portfolioHistory.history(CurrentUser.id(), owner, months);
+        UUID userId = CurrentUser.id();
+        return cache.get(userId, "portfolio-history:" + owner + ":" + months, Duration.ofSeconds(60),
+                () -> portfolioHistory.history(userId, owner, months));
     }
 
     @GetMapping("/history")
     public List<NetWorthService.Point> history(@RequestParam(defaultValue = "12") int months) {
         // Today's point is saved by GET /networth (opened together with this) and on every change, and the page
         // shows today's live figure anyway, so this doesn't work the whole net worth out a second time.
-        return netWorth.history(CurrentUser.id(), months);
+        UUID userId = CurrentUser.id();
+        return cache.get(userId, "networth-history:" + months, Duration.ofSeconds(60), () -> netWorth.history(userId, months));
     }
 
     // ---------------------------------------------------------------- holdings

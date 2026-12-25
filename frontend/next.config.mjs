@@ -12,6 +12,17 @@ const nextConfig = {
   async headers() {
     return [
       {
+        // Hashed build assets never change at the same URL: cache them for a year.
+        source: "/_next/static/:path*",
+        headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
+      },
+      {
+        // Authenticated money data: never store in shared/browser HTTP caches.
+        // (Repeat-screen speed comes from the in-memory query cache, not HTTP caching.)
+        source: "/api/:path*",
+        headers: [{ key: "Cache-Control", value: "private, no-store" }],
+      },
+      {
         source: "/:path*",
         headers: [
           { key: "X-Content-Type-Options", value: "nosniff" },

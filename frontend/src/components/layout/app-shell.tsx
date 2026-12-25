@@ -8,7 +8,8 @@ import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { applyTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
-import { useMe, useReviewCount } from "@/hooks/queries";
+import { prefetchForRoute, useMe, useReviewCount } from "@/hooks/queries";
+import { useQueryClient } from "@tanstack/react-query";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/states";
 
@@ -94,6 +95,8 @@ function Badge({ n }: { n: number }) {
 
 function NavLinks({ onNavigate, reviewCount }: { onNavigate?: () => void; reviewCount: number }) {
   const pathname = usePathname();
+  const qc = useQueryClient();
+  const warm = (href: string) => () => prefetchForRoute(qc, href);
   const current = groupOf(pathname);
   const [open, setOpen] = useState<Set<string>>(() => new Set(current ? [current] : []));
   useEffect(() => {
@@ -114,7 +117,7 @@ function NavLinks({ onNavigate, reviewCount }: { onNavigate?: () => void; review
         if (group.href) {
           const active = isActive(pathname, group.href);
           return (
-            <Link key={group.label} href={group.href} onClick={onNavigate} aria-current={active ? "page" : undefined}
+            <Link key={group.label} href={group.href} onClick={onNavigate} onMouseEnter={warm(group.href)} onFocus={warm(group.href)} aria-current={active ? "page" : undefined}
               className={cn("flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition-colors",
                 active ? "bg-peacock-soft text-peacock" : "text-ink hover:bg-surface-2")}>
               <Icon className="size-[18px] shrink-0" />
@@ -141,7 +144,7 @@ function NavLinks({ onNavigate, reviewCount }: { onNavigate?: () => void; review
                 {group.items!.map((item) => {
                   const active = isActive(pathname, item.href);
                   return (
-                    <Link key={item.href} href={item.href} onClick={onNavigate} aria-current={active ? "page" : undefined}
+                    <Link key={item.href} href={item.href} onClick={onNavigate} onMouseEnter={warm(item.href)} onFocus={warm(item.href)} aria-current={active ? "page" : undefined}
                       className={cn("flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm transition-colors",
                         active ? "bg-peacock-soft font-semibold text-peacock" : "text-ink-2 hover:bg-surface-2 hover:text-ink")}>
                       <span className="flex-1">{item.label}</span>
@@ -184,6 +187,7 @@ function SectionTabs({ reviewCount }: { reviewCount: number }) {
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const me = useMe();
+  const qc = useQueryClient();
   const review = useReviewCount();
   const router = useRouter();
   const pathname = usePathname();
@@ -198,6 +202,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   async function logout() {
     await api.post("/auth/logout").catch(() => undefined);
+    qc.clear(); // cached money data must not survive into the next user's session
     router.replace("/login");
   }
 
