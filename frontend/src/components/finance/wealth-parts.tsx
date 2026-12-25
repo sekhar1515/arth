@@ -1,6 +1,7 @@
 "use client";
 
-import { History, MoreHorizontal, Pencil, Percent, RefreshCw, Repeat, Trash2, TrendingDown, TrendingUp } from "lucide-react";
+import { ChevronDown, ChevronUp, History, MoreHorizontal, Pencil, Percent, RefreshCw, Repeat, Trash2, TrendingDown, TrendingUp } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { SourceBadge } from "@/components/finance/networth-dialogs";
 import { Button } from "@/components/ui/button";
@@ -49,14 +50,53 @@ export function XirrBadge({ value, estimated, className }: { value: number | nul
   );
 }
 
+export type HoldingSort = "value" | "gainPct" | "gain" | "dayChange" | "name";
+
+export const HOLDING_SORTS: { value: HoldingSort; label: string }[] = [
+  { value: "value", label: "Value" },
+  { value: "gainPct", label: "Gain %" },
+  { value: "gain", label: "Gain ₹" },
+  { value: "dayChange", label: "1D change" },
+  { value: "name", label: "Name" },
+];
+
+/** Filter by search text (name/detail) and sort; nulls always sink to the bottom. */
+export function filterSortItems(items: NetWorthItem[], query: string, sort: HoldingSort): NetWorthItem[] {
+  const q = query.trim().toLowerCase();
+  const matched = q ? items.filter((i) => `${i.name} ${i.detail}`.toLowerCase().includes(q)) : [...items];
+  const num = (v: number | null) => (v == null ? Number.NEGATIVE_INFINITY : v);
+  return matched.sort((a, b) => {
+    switch (sort) {
+      case "name": return a.name.localeCompare(b.name);
+      case "gainPct": return num(b.gainPct) - num(a.gainPct) || b.value - a.value;
+      case "gain": return num(b.gain) - num(a.gain) || b.value - a.value;
+      case "dayChange": return num(b.dayChangePct) - num(a.dayChangePct) || num(b.dayChange) - num(a.dayChange) || b.value - a.value;
+      default: return b.value - a.value;
+    }
+  });
+}
+
+const PAGE_INITIAL = 5;
+const PAGE_STEP = 10;
+
 /**
  * A card of items (bank accounts, funds, loans…). Pass {@code onAction} for an actions menu; {@code manageHref} instead
  * shows the rows read-only with a link to where they are managed.
  */
-export function GroupCard({ g, negative, onAction, fetchable, planLabel, manageHref }: {
+export function GroupCard({ g, negative, onAction, fetchable, planLabel, manageHref, query = "", sort = "value" }: {
   g: NetWorthGroup; negative?: boolean; onAction?: (item: NetWorthItem, action: ItemAction) => void;
   fetchable?: (id: string) => boolean; planLabel?: (id: string) => string | null; manageHref?: string;
+  /** Search text: shows every match, pagination paused. */
+  query?: string; sort?: HoldingSort;
 }) {
+  const searching = query.trim().length > 0;
+  const items = useMemo(() => filterSortItems(g.items, query, sort), [g.items, query, sort]);
+  const [visible, setVisible] = useState(PAGE_INITIAL);
+  // a new search/sort starts from the top again
+  useEffect(() => { setVisible(PAGE_INITIAL); }, [query, sort, g.key]);
+  const shown = searching ? items : items.slice(0, visible);
+  const hidden = items.length - shown.length;
+  if (searching && items.length === 0) return null;
   return (
     <section className="overflow-hidden rounded-3xl border border-line bg-surface">
       <header className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-b border-line px-5 py-3.5">
@@ -74,7 +114,7 @@ export function GroupCard({ g, negative, onAction, fetchable, planLabel, manageH
         </div>
       </header>
       <ul className="divide-y divide-line">
-        {g.items.map((i) => {
+        {shown.map((i) => {
           const plan = planLabel?.(i.id) ?? null;
           return (
             <li key={i.id} className="flex items-center gap-3 px-5 py-3">
@@ -113,6 +153,29 @@ export function GroupCard({ g, negative, onAction, fetchable, planLabel, manageH
           );
         })}
       </ul>
+      {!searching && items.length > PAGE_INITIAL && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-5 py-2.5">
+          <span className="text-xs text-ink-3" aria-live="polite">Showing {shown.length} of {items.length}</span>
+          <span className="flex gap-1">
+            {hidden > 0 && (
+              <button type="button" aria-expanded={visible > PAGE_INITIAL}
+                onClick={() => setVisible((v) => v + PAGE_STEP)}
+                className="inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-sm font-medium text-peacock hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-peacock-2">
+                <ChevronDown className="size-4" /> {visible <= PAGE_INITIAL && hidden <= PAGE_STEP ? `Show all ${items.length} holdings` : `Show ${Math.min(PAGE_STEP, hidden)} more`}
+              </button>
+            )}
+            {visible > PAGE_INITIAL && (
+              <button type="button" aria-expanded="true" onClick={() => setVisible(PAGE_INITIAL)}
+                className="inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-sm font-medium text-peacock hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-peacock-2">
+                <ChevronUp className="size-4" /> Show less
+              </button>
+            )}
+          </span>
+        </div>
+      )}
+      {searching && items.length > 0 && (
+        <p className="border-t border-line px-5 py-2.5 text-xs text-ink-3" aria-live="polite">{items.length} {items.length === 1 ? "match" : "matches"} in {g.label}</p>
+      )}
       {manageHref && (
         <Link href={manageHref} className="block border-t border-line px-5 py-2.5 text-sm font-medium text-peacock hover:bg-surface-2">Manage in Investments →</Link>
       )}
