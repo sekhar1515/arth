@@ -1,6 +1,9 @@
 package com.expensetracker.category;
 
 import com.expensetracker.auth.CurrentUser;
+import com.expensetracker.common.ReadCache;
+
+import java.time.Duration;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -20,20 +23,24 @@ import java.util.UUID;
 public class CategoryController {
 
     private final CategoryService service;
+    private final ReadCache cache;
 
-    public CategoryController(CategoryService service) {
+    public CategoryController(CategoryService service, ReadCache cache) {
         this.service = service;
+        this.cache = cache;
     }
 
     @GetMapping
     public List<CategoryService.CategoryDto> tree(@RequestParam(defaultValue = "false") boolean includeArchived) {
-        return service.tree(CurrentUser.id(), includeArchived);
+        UUID userId = CurrentUser.id();
+        return cache.get(userId, "category-tree:" + includeArchived, Duration.ofMinutes(5), () -> service.tree(userId, includeArchived));
     }
 
     /** Transaction counts per used category, for filter dropdowns. */
     @GetMapping("/usage")
     public CategoryService.Usage usage() {
-        return service.usage(CurrentUser.id());
+        UUID userId = CurrentUser.id();
+        return cache.get(userId, "category-usage", Duration.ofSeconds(60), () -> service.usage(userId));
     }
 
     @PostMapping

@@ -32,19 +32,25 @@ export const keys = {
   liabilities: ["liabilities"] as const,
 };
 
+export const STALE = {
+  reference: 10 * 60_000, // categories, preferences: change only when the user edits them (mutations invalidate)
+  medium: 2 * 60_000, // dashboard/analytics aggregates
+  live: 55_000, // polled wealth views: instant revisit, poll still refreshes
+} as const;
+
 // re-checked every minute while open, so prices picked up in the background show up without a reload
-export const useNetWorth = () => useQuery({ queryKey: keys.netWorth, queryFn: () => api.get<NetWorthSummary>("/networth"), refetchInterval: 60_000 });
+export const useNetWorth = () => useQuery({ queryKey: keys.netWorth, queryFn: () => api.get<NetWorthSummary>("/networth"), refetchInterval: 60_000, staleTime: STALE.live });
 export const useNetWorthHistory = (months = 12) =>
-  useQuery({ queryKey: keys.netWorthHistory(months), queryFn: () => api.get<NetWorthPoint[]>("/networth/history", { months }) });
+  useQuery({ queryKey: keys.netWorthHistory(months), queryFn: () => api.get<NetWorthPoint[]>("/networth/history", { months }), staleTime: STALE.medium, placeholderData: (p) => p });
 /** One owner's investments on their own (yours, or parents' tracked separately). */
 export const usePortfolio = (owner: HoldingOwner, poll = true) =>
-  useQuery({ queryKey: ["portfolio", owner], queryFn: () => api.get<NetWorthSummary>("/networth/portfolio", { owner }), refetchInterval: poll ? 60_000 : false });
+  useQuery({ queryKey: ["portfolio", owner], queryFn: () => api.get<NetWorthSummary>("/networth/portfolio", { owner }), refetchInterval: poll ? 60_000 : false, staleTime: STALE.live });
 export const usePortfolioHistory = (owner: HoldingOwner) =>
-  useQuery({ queryKey: ["portfolio-history", owner], queryFn: () => api.get<PortfolioPoint[]>("/networth/portfolio/history", { owner, months: 13 }) });
-export const usePlans = () => useQuery({ queryKey: ["plans"], queryFn: () => api.get<InvestmentPlan[]>("/networth/plans") });
+  useQuery({ queryKey: ["portfolio-history", owner], queryFn: () => api.get<PortfolioPoint[]>("/networth/portfolio/history", { owner, months: 13 }), staleTime: STALE.medium });
+export const usePlans = () => useQuery({ queryKey: ["plans"], queryFn: () => api.get<InvestmentPlan[]>("/networth/plans"), staleTime: STALE.medium });
 export const usePriceStatus = () => useQuery({ queryKey: ["price-refresh-status"], queryFn: () => api.get<PriceStatus>("/networth/prices/refresh-status"), refetchInterval: 60_000 });
-export const useHoldings = () => useQuery({ queryKey: keys.holdings, queryFn: () => api.get<Holding[]>("/networth/holdings"), refetchInterval: 60_000 });
-export const useLiabilities = () => useQuery({ queryKey: keys.liabilities, queryFn: () => api.get<Liability[]>("/networth/liabilities") });
+export const useHoldings = () => useQuery({ queryKey: keys.holdings, queryFn: () => api.get<Holding[]>("/networth/holdings"), refetchInterval: 60_000, staleTime: STALE.live });
+export const useLiabilities = () => useQuery({ queryKey: keys.liabilities, queryFn: () => api.get<Liability[]>("/networth/liabilities"), staleTime: STALE.medium });
 
 /** Any change to assets or loans refreshes every wealth view (and the dashboard's net worth). */
 export function useInvalidateWealth() {
@@ -54,19 +60,19 @@ export function useInvalidateWealth() {
   };
 }
 
-export const useMe = () => useQuery({ queryKey: keys.me, queryFn: () => api.get<User>("/auth/me"), retry: false });
-export const useAccounts = () => useQuery({ queryKey: keys.accounts, queryFn: () => api.get<Account[]>("/accounts") });
+export const useMe = () => useQuery({ queryKey: keys.me, queryFn: () => api.get<User>("/auth/me"), retry: false, staleTime: 5 * 60_000 });
+export const useAccounts = () => useQuery({ queryKey: keys.accounts, queryFn: () => api.get<Account[]>("/accounts"), staleTime: STALE.medium });
 export const useCategories = (includeArchived = false) =>
-  useQuery({ queryKey: keys.categories(includeArchived), queryFn: () => api.get<Category[]>("/categories", { includeArchived }) });
+  useQuery({ queryKey: keys.categories(includeArchived), queryFn: () => api.get<Category[]>("/categories", { includeArchived }), staleTime: STALE.reference });
 
 export interface CategoryUsage { categories: { categoryId: string; count: number }[]; uncategorised: number }
 /** Counts per category the user actually has transactions in, so filters don't list the whole tree. */
 export const useCategoryUsage = () =>
-  useQuery({ queryKey: ["category-usage"], queryFn: () => api.get<CategoryUsage>("/categories/usage") });
+  useQuery({ queryKey: ["category-usage"], queryFn: () => api.get<CategoryUsage>("/categories/usage"), staleTime: STALE.medium });
 export interface PaymentAppUsage { provider: string | null; count: number }
 export const usePaymentApps = () =>
-  useQuery({ queryKey: ["payment-apps"], queryFn: () => api.get<PaymentAppUsage[]>("/transactions/payment-apps") });
-export const usePreferences = () => useQuery({ queryKey: keys.preferences, queryFn: () => api.get<Preferences>("/preferences") });
+  useQuery({ queryKey: ["payment-apps"], queryFn: () => api.get<PaymentAppUsage[]>("/transactions/payment-apps"), staleTime: STALE.medium });
+export const usePreferences = () => useQuery({ queryKey: keys.preferences, queryFn: () => api.get<Preferences>("/preferences"), staleTime: STALE.reference });
 export const useReviewCount = () =>
   useQuery({ queryKey: keys.reviewCount, queryFn: () => api.get<{ count: number }>("/review/count"), refetchInterval: 60_000 });
 
@@ -79,23 +85,23 @@ export const useTransaction = (id: string | null) =>
   useQuery({ queryKey: keys.transaction(id ?? ""), queryFn: () => api.get<TransactionDetail>(`/transactions/${id}`), enabled: !!id });
 
 export const useReview = (filters: TxnFilters) =>
-  useQuery({ queryKey: keys.review(filters), queryFn: () => api.get<Page<Transaction>>("/review", { size: 100, ...filters }) });
+  useQuery({ queryKey: keys.review(filters), queryFn: () => api.get<Page<Transaction>>("/review", { size: 100, ...filters }), placeholderData: (prev) => prev });
 
 export const useSummary = (from: string, to: string) =>
-  useQuery({ queryKey: keys.summary(from, to), queryFn: () => api.get<DashboardSummary>("/dashboard/summary", { from, to }) });
+  useQuery({ queryKey: keys.summary(from, to), queryFn: () => api.get<DashboardSummary>("/dashboard/summary", { from, to }), staleTime: STALE.medium, placeholderData: (p) => p });
 export const useMonthly = (months = 6) =>
-  useQuery({ queryKey: keys.monthly(months), queryFn: () => api.get<MonthPoint[]>("/dashboard/monthly", { months }) });
+  useQuery({ queryKey: keys.monthly(months), queryFn: () => api.get<MonthPoint[]>("/dashboard/monthly", { months }), staleTime: STALE.medium, placeholderData: (p) => p });
 export const useDaily = (from: string, to: string) =>
-  useQuery({ queryKey: keys.daily(from, to), queryFn: () => api.get<DayPoint[]>("/dashboard/daily", { from, to }) });
+  useQuery({ queryKey: keys.daily(from, to), queryFn: () => api.get<DayPoint[]>("/dashboard/daily", { from, to }), staleTime: STALE.medium, placeholderData: (p) => p });
 
-export const useIntegrations = () => useQuery({ queryKey: keys.integrations, queryFn: () => api.get<CatalogueEntry[]>("/integrations") });
+export const useIntegrations = () => useQuery({ queryKey: keys.integrations, queryFn: () => api.get<CatalogueEntry[]>("/integrations"), staleTime: 5 * 60_000 });
 export const useSyncHistory = () => useQuery({ queryKey: keys.syncHistory, queryFn: () => api.get<SyncRecord[]>("/integrations/history") });
 
 /** Anything that changes transactions invalidates every money view. */
 export function useInvalidateMoney() {
   const qc = useQueryClient();
   return () => {
-    for (const k of ["transactions", "transaction", "category-usage", "review", "review-count", "summary", "monthly", "daily", "accounts", "rules", "integrations", "sync-history", "networth", "networth-history", "portfolio", "budgets", "recurring", "cards", "analytics"]) {
+    for (const k of ["transactions", "transaction", "category-usage", "review", "review-count", "summary", "monthly", "daily", "accounts", "rules", "integrations", "sync-history", "networth", "networth-history", "portfolio", "portfolio-history", "holdings", "payment-apps", "budgets", "recurring", "cards", "analytics"]) {
       qc.invalidateQueries({ queryKey: [k] });
     }
   };
@@ -196,4 +202,39 @@ export function useImportCsv() {
     },
     onSuccess: invalidate,
   });
+}
+
+/**
+ * Warm the cache for a main screen when its nav link is hovered/focused, so the click lands on
+ * data that is already there. Only stable, parameter-free queries; screens with filters fetch
+ * their own on mount (and keep previous data while doing so).
+ */
+export function prefetchForRoute(qc: ReturnType<typeof useQueryClient>, href: string) {
+  const warm = <T,>(queryKey: readonly unknown[], path: string, staleTime: number = STALE.medium) =>
+    void qc.prefetchQuery({ queryKey, queryFn: () => api.get<T>(path), staleTime });
+  switch (href) {
+    case "/accounts":
+      warm(keys.accounts, "/accounts");
+      break;
+    case "/investments":
+      warm(["portfolio", "SELF"], "/networth/portfolio?owner=SELF", STALE.live);
+      warm(keys.holdings, "/networth/holdings", STALE.live);
+      break;
+    case "/networth":
+      warm(keys.netWorth, "/networth", STALE.live);
+      break;
+    case "/categories":
+      warm(keys.categories(false), "/categories?includeArchived=false", STALE.reference);
+      warm(["category-usage"], "/categories/usage");
+      break;
+    case "/credit-cards":
+      warm(["cards"], "/credit-cards");
+      break;
+    case "/budgets":
+      warm(["budgets"], "/budgets");
+      break;
+    case "/analytics":
+      warm(["analytics", null], "/analytics/report");
+      break;
+  }
 }
