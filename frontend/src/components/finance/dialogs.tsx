@@ -214,8 +214,17 @@ export function NewCategoryDialog({ categories, kind, open, onOpenChange, onCrea
   );
 }
 
-export function ManualTransactionDialog({ accounts, categories, open, onOpenChange }: {
+/** Context a caller already knows (statement account/month, active filters), preselected in the form. */
+export interface ManualTransactionInitial {
+  accountId?: string;
+  date?: string;
+  categoryId?: string;
+  direction?: "DEBIT" | "CREDIT";
+}
+
+export function ManualTransactionDialog({ accounts, categories, open, onOpenChange, initial }: {
   accounts: Account[]; categories: Category[]; open: boolean; onOpenChange: (o: boolean) => void;
+  initial?: ManualTransactionInitial;
 }) {
   const create = useCreateTransaction();
   const usage = useCategoryUsage();
@@ -223,25 +232,29 @@ export function ManualTransactionDialog({ accounts, categories, open, onOpenChan
   const defaultUpiApp = prefs.data?.defaultUpiApp ?? null;
   const active = accounts.filter((a) => !a.archived);
   const [form, setForm] = useState(() => {
-    const first = active.find((a) => a.type === "BANK") ?? active[0];
+    // A caller-supplied account (e.g. the statement being checked) wins over the bank default,
+    // and its account-aware payment default applies exactly as if picked by hand.
+    const first = active.find((a) => a.id === initial?.accountId)
+      ?? active.find((a) => a.type === "BANK") ?? active[0];
     const remembered = first ? rememberedMethod(first.id, first.type) : { method: "UPI" as const, provider: "" };
     return {
       accountId: first?.id ?? "",
-      direction: "DEBIT" as "DEBIT" | "CREDIT",
+      direction: initial?.direction ?? ("DEBIT" as "DEBIT" | "CREDIT"),
       amount: "",
-      date: isoDay(new Date()),
+      date: initial?.date ?? isoDay(new Date()),
       time: "",
       merchant: "",
       paymentMethod: remembered.method as string,
       paymentProvider: remembered.provider,
       notes: "",
-      categoryId: "",
+      categoryId: initial?.categoryId ?? "",
     };
   });
   // A manually chosen method sticks when switching accounts (unless the new
   // account locks it: card/cash accounts have exactly one possible method).
   const [methodTouched, setMethodTouched] = useState(false);
-  const [accountTouched, setAccountTouched] = useState(false);
+  // A preselected account is a deliberate context choice: switching to Money in must not steal it.
+  const [accountTouched, setAccountTouched] = useState(Boolean(initial?.accountId));
   const account = active.find((a) => a.id === form.accountId);
   // Preselect the user's default UPI app (Settings) when UPI has no app yet.
   useEffect(() => {
@@ -267,7 +280,7 @@ export function ManualTransactionDialog({ accounts, categories, open, onOpenChan
   const [transfer, setTransfer] = useState(false);
   // Typing a known thing ("milk", "Amul", "petrol") preselects its category
   // until the user picks one themselves.
-  const [categoryTouched, setCategoryTouched] = useState(false);
+  const [categoryTouched, setCategoryTouched] = useState(Boolean(initial?.categoryId));
   const [autoCategoryPath, setAutoCategoryPath] = useState<string | null>(null);
   function autoSuggest(merchant: string, notes: string, direction: "DEBIT" | "CREDIT") {
     if (categoryTouched) return;
@@ -304,7 +317,7 @@ export function ManualTransactionDialog({ accounts, categories, open, onOpenChan
             );
           })}
         </div>
-        {transfer ? <TransferFields accounts={active} defaultFrom={form.accountId} onDone={() => onOpenChange(false)} /> : (<>
+        {transfer ? <TransferFields accounts={active} defaultFrom={form.accountId} defaultDate={form.date} onDone={() => onOpenChange(false)} /> : (<>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Amount (₹)" htmlFor="m-amount">
             <AmountInput id="m-amount" className="num text-lg" value={form.amount} placeholder="0.00 or a sum, e.g. 450+120"
@@ -398,12 +411,12 @@ export function ManualTransactionDialog({ accounts, categories, open, onOpenChan
 }
 
 /** Transfer between two of your own accounts: both sides are recorded and linked in one step. */
-function TransferFields({ accounts, defaultFrom, onDone }: { accounts: Account[]; defaultFrom: string; onDone: () => void }) {
+function TransferFields({ accounts, defaultFrom, defaultDate, onDone }: { accounts: Account[]; defaultFrom: string; defaultDate?: string; onDone: () => void }) {
   const invalidate = useInvalidateMoney();
   const banks = accounts;
   const firstOther = (id: string) => banks.find((a) => a.id !== id)?.id ?? "";
   const from0 = banks.some((a) => a.id === defaultFrom) && banks.find((a) => a.id === defaultFrom)?.type !== "CASH" ? defaultFrom : banks[0]?.id ?? "";
-  const [f, setF] = useState({ from: from0, to: firstOther(from0), amount: "", date: isoDay(new Date()), time: "", method: "UPI", notes: "" });
+  const [f, setF] = useState({ from: from0, to: firstOther(from0), amount: "", date: defaultDate ?? isoDay(new Date()), time: "", method: "UPI", notes: "" });
   const [busy, setBusy] = useState(false);
   const set = (p: Partial<typeof f>) => setF((x) => ({ ...x, ...p }));
   const same = f.from === f.to;
