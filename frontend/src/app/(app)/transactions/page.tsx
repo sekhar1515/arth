@@ -260,7 +260,17 @@ function TransactionsInner() {
 
       {open && <TransactionDetailDialog key={open.id} txn={open} categories={categories.data ?? []} accounts={accounts.data ?? []} onClose={() => setOpen(null)} />}
       {dialog}
-      {adding && accounts.data && <ManualTransactionDialog accounts={accounts.data} categories={categories.data ?? []} open onOpenChange={setAdding} />}
+      {adding && accounts.data && (
+        <ManualTransactionDialog accounts={accounts.data} categories={categories.data ?? []} open onOpenChange={setAdding}
+          // Drill-down context (category/merchant/account panels land here filtered):
+          // preselect what the filter already says, incl. a date inside a past range.
+          initial={{
+            accountId: filters.accountId || undefined,
+            categoryId: filters.categoryId || undefined,
+            direction: filters.direction === "CREDIT" ? "CREDIT" : filters.direction === "DEBIT" ? "DEBIT" : undefined,
+            date: filters.to && filters.to < isoDay(new Date()) ? filters.to : undefined,
+          }} />
+      )}
     </>
   );
 }
