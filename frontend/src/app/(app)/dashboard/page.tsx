@@ -2,10 +2,11 @@
 
 import { ArrowRight, ChevronRight, Inbox, Plus } from "lucide-react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/layout/app-shell";
-import { CategoryBreakdown, DailySpendChart, IncomeExpenseChart, Insights, MoneyFlow, PaymentApps } from "@/components/finance/dashboard-parts";
+import { CategoryBreakdown, Insights, MoneyFlow, PaymentApps } from "@/components/finance/dashboard-parts";
 import { DateRangePicker, presetRange, type Range } from "@/components/finance/date-range";
 import { ManualTransactionDialog } from "@/components/finance/dialogs";
 import { Monogram } from "@/components/finance/approval-card";
@@ -15,6 +16,13 @@ import { useAccounts, useCategories, useDaily, useMe, useMonthly, useSummary } f
 import { useToday } from "@/hooks/use-today";
 import { inr } from "@/lib/format";
 import { cn } from "@/lib/utils";
+
+const IncomeExpenseChart = dynamic(() => import("@/components/finance/dashboard-charts").then((m) => m.IncomeExpenseChart), {
+  loading: () => <Skeleton className="h-64" />,
+});
+const DailySpendChart = dynamic(() => import("@/components/finance/dashboard-charts").then((m) => m.DailySpendChart), {
+  loading: () => <Skeleton className="h-48" />,
+});
 
 export default function DashboardPage() {
   const [range, setRange] = useState<Range>(() => presetRange("this-month"));
