@@ -150,14 +150,14 @@ public class NetWorthService {
             }
             BigDecimal itemXirr = hf == null ? null : Xirr.percent(hf.flows());
             DayMove move = dayMove(h, schemes, closes);
-            BigDecimal movePct = move == null || move.base().signum() == 0 ? null : move.change().multiply(BigDecimal.valueOf(100)).divide(move.base(), 2, RoundingMode.HALF_UP);
+            BigDecimal movePct = move == null || move.base().signum() == 0 ? null : movePercent(move.change(), move.base());
             if (move != null) {
                 dayChange = (dayChange == null ? BigDecimal.ZERO : dayChange).add(move.change());
                 dayBase = dayBase.add(move.base());
             }
             byClass.computeIfAbsent(groupOf(h.getAssetClass()), k -> new ArrayList<>()).add(new Item("HOLDING", h.getId(), h.getName(), detail(d), d.value(),
                     d.investedAmount(), d.gain(), d.gainPct(), sourceLabel(d), d.estimated(), d.priceAsOf() == null ? null : d.priceAsOf().toString(),
-                    move == null ? null : move.change(), movePct, move == null ? null : move.on(),
+                    move == null ? null : move.change().setScale(2, RoundingMode.HALF_UP), movePct, move == null ? null : move.on(),
                     itemXirr, itemXirr != null && hf.estimated(), h.getStartDate()));
             holdingsValue = holdingsValue.add(d.value());
             if (d.investedAmount() != null) {
@@ -308,8 +308,13 @@ public class NetWorthService {
             }
         }
         if (now == null || before.signum() <= 0) return null;
-        return new DayMove(h.getUnits().multiply(now.subtract(before)).setScale(2, RoundingMode.HALF_UP),
+        return new DayMove(h.getUnits().multiply(now.subtract(before)),
                 h.getUnits().multiply(before), on);
+    }
+
+    /** Retain sub-paise precision for percentage thresholds; round money only for display. */
+    static BigDecimal movePercent(BigDecimal change, BigDecimal base) {
+        return base.signum() == 0 ? null : change.multiply(BigDecimal.valueOf(100)).divide(base, 6, RoundingMode.DOWN);
     }
 
     /** Records today's net worth (one row per day, replaced on each change). */

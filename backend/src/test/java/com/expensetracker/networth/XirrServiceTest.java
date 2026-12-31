@@ -64,6 +64,15 @@ class XirrServiceTest {
     }
 
     @Test
+    void estimatedMonthlyFlowsPreserveEveryPaisa() {
+        var hf = XirrService.buildFlows(new BigDecimal("0.02"), LocalDate.of(2025, 1, 1), true,
+                List.of(), BigDecimal.ONE, LocalDate.of(2025, 4, 1));
+        assertTrue(hf.estimated());
+        assertEquals(0, moneyIn(hf).compareTo(new BigDecimal("0.02")));
+        assertTrue(hf.flows().stream().limit(4).noneMatch(f -> f.amount().signum() > 0));
+    }
+
+    @Test
     void manualCopyOfASipInstalmentIsDeduped() {
         var hf = XirrService.buildFlows(new BigDecimal("20000"), LocalDate.of(2025, 1, 5), true,
                 List.of(sip("2025-01-05", "10000"), sip("2025-02-05", "10000"), manual("2025-01-05", "10000.75")),

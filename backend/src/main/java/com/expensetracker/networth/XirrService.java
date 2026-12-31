@@ -154,8 +154,15 @@ public class XirrService {
         LocalDate spreadUntil = firstTracked != null ? firstTracked.minusMonths(1) : today;
         long months = ChronoUnit.MONTHS.between(start, spreadUntil) + 1;
         if (sip && months > 1) {
-            BigDecimal each = amount.divide(BigDecimal.valueOf(months), 2, RoundingMode.HALF_UP);
-            for (long m = 0; m < months; m++) flows.add(new Xirr.Flow(start.plusMonths(m), each.negate()));
+            // Round down the regular instalments and put the exact remainder in the last one.
+            // Rounding each independently can create or lose money across the estimated flows.
+            BigDecimal each = amount.divide(BigDecimal.valueOf(months), 2, RoundingMode.DOWN);
+            BigDecimal remaining = amount;
+            for (long m = 0; m < months; m++) {
+                BigDecimal part = m == months - 1 ? remaining : each;
+                flows.add(new Xirr.Flow(start.plusMonths(m), part.negate()));
+                remaining = remaining.subtract(part);
+            }
             return true;
         }
         flows.add(new Xirr.Flow(start, amount.negate()));

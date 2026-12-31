@@ -427,7 +427,7 @@ class StockPricesAndNoteLearningIT extends IntegrationTestBase {
             for (JsonNode i : g.get("items")) {
                 if (i.get("name").asText().startsWith("HDFC")) {
                     assertEquals(0, i.get("dayChange").decimalValue().compareTo(new java.math.BigDecimal("1000.00")));
-                    assertEquals(0, i.get("dayChangePct").decimalValue().compareTo(new java.math.BigDecimal("4.17")));
+                    assertEquals(0, i.get("dayChangePct").decimalValue().compareTo(new java.math.BigDecimal("4.166666")));
                     assertEquals(today.toString(), i.get("dayChangeOn").asText());
                 }
                 if (i.get("name").asText().equals("Infosys")) assertEquals(0, i.get("dayChange").decimalValue().compareTo(new java.math.BigDecimal("36.00")));
@@ -454,7 +454,10 @@ class StockPricesAndNoteLearningIT extends IntegrationTestBase {
         assertEquals(0, pf.get("interestRate").decimalValue().compareTo(new java.math.BigDecimal("8.25")), "official EPF rate by default");
         // pretend it was added two full months ago (from the end of a month)
         java.time.LocalDate today = java.time.LocalDate.now(com.expensetracker.common.TimeConfig.IST);
-        java.time.LocalDate from = today.withDayOfMonth(1).minusMonths(2).minusDays(1);
+        // On the last day of a month, that month is already complete; start one month later
+        // so the fixture always spans exactly two completed months.
+        int monthsBack = today.equals(today.withDayOfMonth(today.lengthOfMonth())) ? 1 : 2;
+        java.time.LocalDate from = today.withDayOfMonth(1).minusMonths(monthsBack).minusDays(1);
         boolean crossesMarch = !from.plusMonths(2).isBefore(java.time.LocalDate.of(from.getYear() + (from.getMonthValue() >= 4 ? 1 : 0), 3, 31))
                 && from.getMonthValue() <= 3 && today.getMonthValue() >= 4;
         plainJdbc.update("UPDATE holdings SET interest_accrued_to = ? WHERE id = ?", from, UUID.fromString(pf.get("id").asText()));

@@ -17,6 +17,14 @@ class NetWorthLogicTest {
     }
 
     @Test
+    void dailyMovePercentageUsesUnroundedFractionalPosition() {
+        assertEquals(new BigDecimal("-5.000000"), NetWorthService.movePercent(new BigDecimal("-0.0005"), new BigDecimal("0.01")));
+        assertEquals(new BigDecimal("-4.999000"), NetWorthService.movePercent(new BigDecimal("-0.04999"), BigDecimal.ONE));
+        assertTrue(NetWorthService.movePercent(new BigDecimal("-0.049999999"), BigDecimal.ONE).compareTo(new BigDecimal("-5")) > 0);
+        assertNull(NetWorthService.movePercent(BigDecimal.ONE, BigDecimal.ZERO));
+    }
+
+    @Test
     void marketValueAndGain() {
         var r = Valuation.value(market("152.347", "98.4521", "12000.00"), TODAY);
         assertEquals(new BigDecimal("14998.88"), r.value());
