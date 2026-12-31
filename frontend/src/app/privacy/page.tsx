@@ -43,6 +43,7 @@ export default function PrivacyPage() {
           <li><strong className="text-ink">Render</strong> — hosts the API server; keeps server logs.</li>
           <li><strong className="text-ink">Neon</strong> — hosts the PostgreSQL database where your data lives (Singapore region in the standard setup).</li>
           <li><strong className="text-ink">Brevo</strong> — sends e-mail (password resets and alerts you enable), so it sees your e-mail address and the message content.</li>
+          <li><strong className="text-ink">OpenAI</strong> — only when configured and you opt in, receives your assistant question and Arth&apos;s local answer, which may include financial details. Review the operator&apos;s and OpenAI&apos;s current data-handling terms before enabling it.</li>
         </ul>
         <p>
           Fund NAVs and stock closing prices are downloaded from AMFI, NSE and BSE public files; no

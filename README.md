@@ -75,3 +75,6 @@ In-app notifications always work. For e-mail (password reset, alerts), either:
 Optional two-step sign-in (any authenticator app) in Settings; set `MFA_ENCRYPTION_KEY` in `.env` first. Settings also has password change, a full JSON export and account deletion.
 
 Arth never asks for or stores UPI PINs, bank passwords, OTPs or card numbers.
+
+## Optional AI explanations
+The assistant remains local by default. To enable optional OpenAI explanations, set `OPENAI_API_KEY` and `OPENAI_MODEL` on the backend server (never in frontend code). API use can incur charges. Users must allow external AI in Settings and explicitly enable sharing on the Assistant page; their question and the local answer, including financial details, are sent to OpenAI. The model is asked to explain the local answer and may make mistakes. It does not have live market quotes, browsing, or permission to change data. Review provider terms and the privacy notice before enabling it. `store: false` is sent with the API request; consult the provider's current data-retention terms for details.

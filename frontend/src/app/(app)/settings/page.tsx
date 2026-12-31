@@ -105,8 +105,8 @@ export default function SettingsPage() {
             <label className="flex items-start gap-3">
               <input type="checkbox" className="mt-1 size-4 accent-[var(--peacock)]" checked={draft.externalAiConsent} onChange={(e) => save({ externalAiConsent: e.target.checked })} />
               <span>
-                <span className="block text-sm font-semibold">Allow transaction details to be sent to an external AI provider</span>
-                <span className="block text-[13px] text-ink-2">Off by default. Today the assistant runs entirely on this server and never sends anything out; this switch records your choice so no future feature can send data without it.</span>
+                <span className="block text-sm font-semibold">Allow financial details to be sent to an external AI provider</span>
+                <span className="block text-[13px] text-ink-2">Off by default. When the server enables OpenAI, you can also choose on the Assistant page whether to send each question and its local answer, including financial details, to OpenAI. You can revoke permission here.</span>
               </span>
             </label>
             <div className="mt-5 border-t border-line pt-4 text-[13px] text-ink-2">
