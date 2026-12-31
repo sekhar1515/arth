@@ -33,6 +33,7 @@ const RETRYABLE_POSTS = new Set(["/auth/login", "/auth/logout"]);
 type WakeListener = (waking: boolean) => void;
 const wakeListeners = new Set<WakeListener>();
 let waking = false;
+let waitingRequests = 0;
 function setWaking(v: boolean) {
   if (waking === v) return;
   waking = v;
@@ -80,24 +81,38 @@ function retryAfterMs(res: Response | null): number | null {
   return Number.isFinite(n) && n > 0 ? Math.min(n * 1000, 20_000) : null;
 }
 
+/** Keep the wake indicator visible until every request that is waiting has finished. */
+async function waitForResponse(method: string, path: string, body: unknown, retryable: boolean, init?: RequestInit, isDownload = false): Promise<Response> {
+  const started = Date.now();
+  let waiting = false;
+  try {
+    for (let attempt = 0; ; attempt++) {
+      const response = await send(method, path, body, init);
+      if (response !== null && !(await isWakeFailure(response))) return response;
+      if (!retryable || Date.now() - started > WAKE_DEADLINE_MS) {
+        throw new ApiError(503, "SERVER_WAKING", !retryable
+          ? "The server was waking up, so this may not have been saved. Check, then try again."
+          : isDownload ? "The server is taking unusually long to wake up. Try the download again in a minute."
+          : "The server is taking unusually long to wake up. Try again in a minute.");
+      }
+      if (!waiting) {
+        waiting = true;
+        waitingRequests++;
+        setWaking(true);
+      }
+      await sleep(retryAfterMs(response) ?? Math.min(3000 + attempt * 2000, 10_000));
+    }
+  } finally {
+    if (waiting) {
+      waitingRequests--;
+      if (waitingRequests === 0) setWaking(false);
+    }
+  }
+}
+
 async function request<T>(method: string, path: string, body?: unknown, init?: RequestInit): Promise<T> {
   const retryable = method === "GET" || RETRYABLE_POSTS.has(path);
-  const started = Date.now();
-  let res: Response;
-  for (let attempt = 0; ; attempt++) {
-    const r = await send(method, path, body, init);
-    if (r !== null && !(await isWakeFailure(r))) { res = r; break; }
-    const hostSaid = retryAfterMs(r);
-    if (!retryable || Date.now() - started > WAKE_DEADLINE_MS) {
-      setWaking(false);
-      throw new ApiError(503, "SERVER_WAKING", retryable
-        ? "The server is taking unusually long to wake up. Try again in a minute."
-        : "The server was waking up, so this may not have been saved. Check, then try again.");
-    }
-    setWaking(true);
-    await sleep(hostSaid ?? Math.min(3000 + attempt * 2000, 10_000));
-  }
-  setWaking(false);
+  const res = await waitForResponse(method, path, body, retryable, init);
   if (res.status === 204) return undefined as T;
   const text = await res.text();
   const data = text ? safeJson(text) : undefined;
@@ -124,19 +139,7 @@ function safeJson(text: string): unknown {
  * <a href> which would save an error page as the file). Saves via a blob URL; throws ApiError on failure.
  */
 async function download(path: string, query?: Query, fallbackName = "arth-download"): Promise<string> {
-  const started = Date.now();
-  let res: Response;
-  for (let attempt = 0; ; attempt++) {
-    const r = await send("GET", path + qs(query), undefined);
-    if (r !== null && !(await isWakeFailure(r))) { res = r; break; }
-    if (Date.now() - started > WAKE_DEADLINE_MS) {
-      setWaking(false);
-      throw new ApiError(503, "SERVER_WAKING", "The server is taking unusually long to wake up. Try the download again in a minute.");
-    }
-    setWaking(true);
-    await sleep(retryAfterMs(r) ?? Math.min(3000 + attempt * 2000, 10_000));
-  }
-  setWaking(false);
+  const res = await waitForResponse("GET", path + qs(query), undefined, true, undefined, true);
   if (!res.ok) {
     const text = await res.text().catch(() => "");
     const err = (safeJson(text) as ApiErrorBody | undefined)?.error;

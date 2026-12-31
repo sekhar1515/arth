@@ -23,6 +23,31 @@ describe("sleeping server", () => {
     off();
   });
 
+  it("keeps the wake indicator visible until all waiting requests finish", async () => {
+    vi.useFakeTimers();
+    let finishSecond!: (response: Response) => void;
+    const secondRetry = new Promise<Response>((resolve) => { finishSecond = resolve; });
+    const fetchMock = vi.fn()
+      .mockRejectedValueOnce(new TypeError("offline"))
+      .mockRejectedValueOnce(new TypeError("offline"))
+      .mockResolvedValueOnce(json({ request: 1 }))
+      .mockReturnValueOnce(secondRetry);
+    vi.stubGlobal("fetch", fetchMock);
+    const states: boolean[] = [];
+    const off = serverWake.subscribe((state) => states.push(state));
+    const first = api.get("/first");
+    const second = api.get("/second");
+    await vi.advanceTimersByTimeAsync(3000);
+    await expect(first).resolves.toEqual({ request: 1 });
+    expect(serverWake.waking).toBe(true);
+    expect(states).toEqual([true]);
+    finishSecond(json({ request: 2 }));
+    await expect(second).resolves.toEqual({ request: 2 });
+    expect(serverWake.waking).toBe(false);
+    expect(states).toEqual([true, false]);
+    off();
+  });
+
   it("treats a 429 from the host (no Arth error body) as still waking", async () => {
     vi.useFakeTimers();
     const fetchMock = vi.fn()

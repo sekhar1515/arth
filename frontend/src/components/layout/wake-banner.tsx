@@ -29,7 +29,7 @@ export function WakeBanner() {
     <div role="status" aria-live="polite"
       className="fixed inset-x-0 top-0 z-[60] flex items-center justify-center gap-2 bg-marigold-soft px-4 py-2 text-center text-[13px] text-marigold-ink shadow-sm">
       <Loader2 className="size-4 shrink-0 animate-spin" />
-      <span><strong>Waking up the server.</strong> It sleeps when nobody has used it for a while; this usually takes 2–3 minutes ({secs}s so far). Keep this page open; you&apos;ll be signed in as soon as it&apos;s ready.</span>
+      <span><strong>Waking up the server.</strong> It sleeps when nobody has used it for a while; this usually takes 2–3 minutes ({secs}s so far). Keep this page open while Arth reconnects.</span>
     </div>
   );
 }
