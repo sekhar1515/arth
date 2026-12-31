@@ -14,6 +14,8 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.security.SecureRandom;
 import java.time.Clock;
@@ -69,6 +71,11 @@ public class PasswordResetService {
                 || !limiter.tryAcquire("reset-email|" + normalised, 3, Duration.ofHours(1))) {
             throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "RATE_LIMITED", "Too many reset requests. Try again in an hour.");
         }
+        if (!mailer.available()) {
+            log.warn("Password reset e-mail unavailable (missing {}). Configure e-mail before requesting a reset.",
+                    String.join(", ", mailer.missingConfig()));
+            return;
+        }
         User user = users.findByEmailIgnoreCase(normalised).orElse(null);
         if (user == null || user.isDemo()) return;
 
@@ -93,17 +100,17 @@ public class PasswordResetService {
                 + "Someone (hopefully you) asked to reset your Arth password. Open this link within 30 minutes to choose a new one:\n\n"
                 + link + "\n\n"
                 + "If you didn't ask for this, ignore this e-mail. Your password stays the same.";
-        if (!mailer.available()) {
-            // Never log the live link: anyone with log access could take over the account. Without e-mail,
-            // password reset simply doesn't work until the operator configures it (see README).
-            log.warn("Password reset requested, but e-mail isn't configured (missing {}), so no reset link was sent. "
-                    + "The link is deliberately not logged; configure e-mail for password reset to work.",
-                    String.join(", ", mailer.missingConfig()));
-        } else if (!mailer.sendAccountEmail(user.getEmail(), "reset your password", body)) {
-            // A provider is configured but refused/failed: say so plainly and never log the usable link.
-            log.error("Password reset e-mail could not be sent via {}. Check the provider key/credentials, that MAIL_FROM is a verified sender, "
-                    + "and that PUBLIC_URL is the deployed web address. The reset link is deliberately not logged.", mailer.providerName());
-        }
+        // A recipient can open the link immediately. Don't send a link to a token that hasn't committed yet.
+        // After-commit callbacks also do not run if the transaction rolls back.
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                if (!mailer.sendAccountEmail(user.getEmail(), "reset your password", body)) {
+                    log.error("Password reset e-mail could not be sent via {}. Check the provider key/credentials, that MAIL_FROM is a verified sender, "
+                            + "and that PUBLIC_URL is the deployed web address. The reset link is deliberately not logged.", mailer.providerName());
+                }
+            }
+        });
     }
 
     /** Sets the new password if the link is valid, then signs out every session. */

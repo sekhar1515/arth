@@ -162,12 +162,11 @@ function InvestmentsInner() {
       {!completelyEmpty && (
       <div className="-mt-3 mb-5 rounded-2xl bg-surface-2 px-4 py-3 text-[13px] text-ink-2">
         <div className="flex flex-wrap gap-x-5 gap-y-1">
-          <span><strong className="text-ink">Fund NAVs as of {short(st?.latestNavDate ?? null)}</strong>: refreshed automatically at 9:30 pm and 11:30 pm, and at 2:30 am for funds holding US/international stocks (their NAV comes after midnight).</span>
-          <span><strong className="text-ink">Stock prices as of {short(st?.latestCloseDate ?? null)} close</strong>: on working days, the value after 3:45 pm is that day&apos;s closing price.</span>
+          <span><strong className="text-ink">Latest fund NAV available: {short(st?.latestNavDate ?? null)}</strong>. Individual holdings may have older prices.</span>
+          <span><strong className="text-ink">Latest exchange close available: {short(st?.latestCloseDate ?? null)}</strong>. These are end-of-day prices, not live quotes.</span>
         </div>
         <p className="mt-1.5 text-xs text-ink-3">
-          Tap Refresh any time: stock prices update after 3:45 pm on working days and fund NAVs once AMFI publishes them. Until then you see the last values, with their dates above.
-          Arth only downloads when newer prices exist (at most once before 9:15 am and once after 3:45 pm).
+          Exchange closing files and fund NAVs can be published later; the last available values remain until newer data is loaded. Manual refresh is allowed once before 9:15 am and once after 3:45 pm IST.
         </p>
       </div>
       )}
