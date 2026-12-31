@@ -9,9 +9,11 @@ import java.util.List;
 @RequestMapping("/api/assistant")
 public class AssistantController {
     private final AssistantService service;
+    private final AiAssistantService ai;
 
-    public AssistantController(AssistantService service) {
+    public AssistantController(AssistantService service, AiAssistantService ai) {
         this.service = service;
+        this.ai = ai;
     }
 
     public record AskRequest(String question) {
@@ -20,6 +22,18 @@ public class AssistantController {
     @PostMapping("/ask")
     public AssistantService.Answer ask(@RequestBody AskRequest req) {
         return service.ask(CurrentUser.id(), req.question());
+    }
+
+    public record AiRequest(String question, boolean shareConfirmed) {}
+
+    @GetMapping("/ai-status")
+    public java.util.Map<String, Boolean> aiStatus() {
+        return java.util.Map.of("configured", ai.configured());
+    }
+
+    @PostMapping("/ai-explain")
+    public AiAssistantService.Result aiExplain(@RequestBody AiRequest req) {
+        return ai.explain(CurrentUser.id(), req.question(), req.shareConfirmed());
     }
 
     @GetMapping("/examples")

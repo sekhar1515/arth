@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Pill } from "@/components/ui/states";
 import { api, ApiError } from "@/lib/api";
 import { inr } from "@/lib/format";
+import { usePreferences } from "@/hooks/queries";
 import { cn } from "@/lib/utils";
 import type { AssistantAnswer, FactKind } from "@/types/api";
 
@@ -16,7 +17,7 @@ const KIND_TONE: Record<FactKind, { label: string; tone: "in" | "attention" | "n
   CONFIRMED: { label: "From your records", tone: "in" }, ESTIMATE: { label: "Estimate", tone: "attention" }, PENDING: { label: "Not yet categorised", tone: "neutral" },
 };
 
-type Turn = { q: string; a?: AssistantAnswer; error?: string };
+type Turn = { q: string; a?: AssistantAnswer; ai?: string; error?: string };
 
 function AnswerCard({ a, onAsk }: { a: AssistantAnswer; onAsk: (q: string) => void }) {
   const [showCalc, setShowCalc] = useState(false);
@@ -63,9 +64,15 @@ export default function AssistantPage() {
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState(false);
   const [examples, setExamples] = useState<string[]>([]);
+  const [aiConfigured, setAiConfigured] = useState(false);
+  const [share, setShare] = useState(false);
+  const preferences = usePreferences();
   const end = useRef<HTMLDivElement>(null);
 
-  useEffect(() => { api.get<string[]>("/assistant/examples").then(setExamples).catch(() => undefined); }, []);
+  useEffect(() => {
+    api.get<string[]>("/assistant/examples").then(setExamples).catch(() => undefined);
+    api.get<{ configured: boolean }>("/assistant/ai-status").then((r) => setAiConfigured(r.configured)).catch(() => undefined);
+  }, []);
   useEffect(() => { end.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [turns]);
 
   async function ask(question: string) {
@@ -75,8 +82,13 @@ export default function AssistantPage() {
     setBusy(true);
     setTurns((t) => [...t, { q: text }]);
     try {
-      const a = await api.post<AssistantAnswer>("/assistant/ask", { question: text });
-      setTurns((t) => t.map((x, i) => (i === t.length - 1 ? { ...x, a } : x)));
+      if (share) {
+        const result = await api.post<{ local: AssistantAnswer; explanation: string }>("/assistant/ai-explain", { question: text, shareConfirmed: true });
+        setTurns((t) => t.map((x, i) => (i === t.length - 1 ? { ...x, a: result.local, ai: result.explanation } : x)));
+      } else {
+        const a = await api.post<AssistantAnswer>("/assistant/ask", { question: text });
+        setTurns((t) => t.map((x, i) => (i === t.length - 1 ? { ...x, a } : x)));
+      }
     } catch (e) {
       setTurns((t) => t.map((x, i) => (i === t.length - 1 ? { ...x, error: e instanceof ApiError ? e.message : "Couldn't answer that" } : x)));
     } finally {
@@ -86,11 +98,20 @@ export default function AssistantPage() {
 
   return (
     <>
-      <PageHeader title="Assistant" subtitle="Ask about your money in plain words. Answers come only from your own records, with the working shown." />
+      <PageHeader title="Assistant" subtitle="Ask about your money in plain words. Arth shows the records and calculations behind its local answer." />
       <div className="mx-auto flex max-w-3xl flex-col">
         <p className="mb-5 inline-flex items-center gap-2 self-start rounded-full bg-peacock-soft px-3 py-1 text-[13px] text-peacock">
-          <ShieldCheck className="size-4" /> Runs on your Arth server with fixed rules. Nothing is sent to an outside AI.
+          <ShieldCheck className="size-4" /> Local answers use fixed rules. Data leaves Arth only if you enable OpenAI below.
         </p>
+        {aiConfigured && (
+          <div className="mb-5 rounded-2xl border border-line bg-surface p-4 text-sm">
+            <label className="flex items-start gap-2">
+              <input type="checkbox" checked={share} disabled={!preferences.data?.externalAiConsent} onChange={(e) => setShare(e.target.checked)} className="mt-1" />
+              <span>Ask OpenAI to explain this session&apos;s answers. Each question and the local answer, including financial details, will be sent to OpenAI. AI can make mistakes; quotes are not live.</span>
+            </label>
+            {!preferences.data?.externalAiConsent && <p className="mt-2 text-ink-2">First allow external AI in <Link href="/settings" className="font-semibold text-peacock underline">Settings</Link>.</p>}
+          </div>
+        )}
         {turns.length === 0 && (
           <div className="rounded-3xl border border-dashed border-line p-5">
             <p className="font-display text-lg font-semibold">Try asking</p>
@@ -105,7 +126,7 @@ export default function AssistantPage() {
           {turns.map((t, i) => (
             <div key={i} className="space-y-2">
               <p className="ml-auto w-fit max-w-[85%] rounded-3xl rounded-br-lg bg-peacock px-4 py-2.5 text-[15px] text-white dark:text-[#06201f]">{t.q}</p>
-              {t.a ? <AnswerCard a={t.a} onAsk={ask} /> : t.error ? (
+              {t.a ? <><AnswerCard a={t.a} onAsk={ask} />{t.ai && <div className="rounded-2xl border border-line bg-surface p-4 text-sm"><strong>OpenAI explanation</strong><p className="mt-2 whitespace-pre-wrap">{t.ai}</p><p className="mt-2 text-xs text-ink-3">AI can make mistakes. Check the local figures above; prices are not live.</p></div>}</> : t.error ? (
                 <p className="rounded-2xl bg-out-soft p-3 text-sm text-out">{t.error}</p>
               ) : <div className="h-16 w-2/3 animate-pulse rounded-3xl bg-surface-2" />}
             </div>
