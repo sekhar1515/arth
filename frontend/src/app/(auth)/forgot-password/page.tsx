@@ -40,7 +40,7 @@ function ForgotPassword() {
         <MailCheck className="size-10 text-peacock" aria-hidden />
         <h1 className="mt-4 font-display text-3xl font-semibold tracking-tight">Check your e-mail</h1>
         <p className="mt-2 text-sm text-ink-2">
-          If an account exists for <strong className="text-ink">{email}</strong>, we&apos;ve sent a link to reset your password. It works for 30 minutes.
+          If an account exists for <strong className="text-ink">{email}</strong> and e-mail delivery succeeds, a reset link will arrive. It works for 30 minutes.
           Check your spam folder if it doesn&apos;t arrive in a few minutes.
         </p>
         {emailAvailable === false && (
@@ -67,7 +67,7 @@ function ForgotPassword() {
           <Input id="email" type="email" autoComplete="email" required autoFocus value={email} onChange={(e) => setEmail(e.target.value)} />
         </Field>
         {error && <p role="alert" className="text-sm text-out">{error}</p>}
-        <Button type="submit" size="lg" className="w-full" disabled={busy}>{busy ? "Sending…" : "Send reset link"}</Button>
+        <Button type="submit" size="lg" className="w-full" disabled={busy || emailAvailable === false}>{busy ? "Sending…" : "Send reset link"}</Button>
       </form>
       <p className="mt-8 text-sm text-ink-2">
         Remembered it? <Link href="/login" className="font-semibold text-peacock hover:underline">Sign in</Link>

@@ -14,7 +14,7 @@ describe("forgot password page", () => {
     );
     render(<ForgotPasswordPage />);
     expect(await screen.findByRole("alert")).toHaveTextContent(/E-mail isn't set up on this server yet/);
-    expect(screen.getByRole("button", { name: "Send reset link" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Send reset link" })).toBeDisabled();
   });
 
   it("shows no warning when e-mail is set up", async () => {
