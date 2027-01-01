@@ -67,6 +67,14 @@ class XirrTest {
     }
 
     @Test
+    void refusesAmbiguousRatesAndNetsSameDayFlows() {
+        // -100 + 230/(1+r) - 132/(1+r)^2 has valid roots at 10% and 20%.
+        assertNull(Xirr.percent(List.of(f("2021-01-01", "-100"), f("2022-01-01", "230"), f("2023-01-01", "-132"))));
+        // Equal-date entries are netted first, so their arbitrary order cannot create ambiguity.
+        assertEquals(new BigDecimal("10.00"), Xirr.percent(List.of(f("2021-01-01", "10"), f("2022-01-01", "99"), f("2021-01-01", "-100"))));
+    }
+
+    @Test
     void sameDayUnsortedAndZeroFlows() {
         assertNull(Xirr.percent(List.of(f("2025-01-01", "-100000"), f("2025-01-01", "110000"))), "same day: no span");
         assertEquals(new BigDecimal("10.00"), Xirr.percent(List.of(f("2026-01-01", "110000"), f("2025-01-01", "-100000"))),

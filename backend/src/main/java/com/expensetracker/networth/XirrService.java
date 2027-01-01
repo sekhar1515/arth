@@ -23,8 +23,9 @@ import java.util.UUID;
  *   <li>today's value.</li>
  * </ul>
  * Purchases you entered yourself are exact, but only trusted as the whole story when they (plus tracked SIPs) cover
- * at least 98% of the amount put in; otherwise the uncovered rest is added as an estimated flow, so one small manual
- * purchase never makes the rest of the money vanish. Holdings without a start date or purchases get no XIRR.
+ * at least 98% of the amount on record; any mismatch or inferred date is marked estimated. Sale proceeds are not
+ * cost basis, so sale histories are marked estimated rather than inventing a balancing purchase. Holdings without
+ * a start date or purchases get no XIRR.
  */
 @Component
 public class XirrService {
@@ -67,11 +68,25 @@ public class XirrService {
                     hasSip.put(rs.getObject(1, UUID.class), true);
                 });
         for (Holding h : holdings) {
-            HoldingFlows hf = buildFlows(h.getInvestedAmount(), h.getStartDate(), Boolean.TRUE.equals(hasSip.get(h.getId())),
+            HoldingFlows hf = buildHoldingFlows(h, Boolean.TRUE.equals(hasSip.get(h.getId())),
                     lots.getOrDefault(h.getId(), List.of()), values.get(h.getId()), today);
             if (hf != null) out.put(h.getId(), hf);
         }
         return out;
+    }
+
+    static boolean hasUsableMarketValue(Holding h) {
+        return h.getValuationMethod() != ValuationMethod.MARKET_PRICE
+                || (h.getUnits() != null && h.getCurrentPrice() != null);
+    }
+
+    static HoldingFlows buildHoldingFlows(Holding h, boolean hasSipPlan, List<Lot> lots, BigDecimal value, LocalDate today) {
+        // An invested-cost fallback is not a market value and must not create a 0% return.
+        if (!hasUsableMarketValue(h)) return null;
+        HoldingFlows flows = buildFlows(h.getInvestedAmount(), h.getStartDate(), hasSipPlan, lots, value, today);
+        if (flows == null) return null;
+        boolean estimatedValue = Valuation.value(h.valuationInputs(), today).estimated();
+        return new HoldingFlows(flows.flows(), flows.estimated() || estimatedValue);
     }
 
     /**
@@ -86,9 +101,15 @@ public class XirrService {
         List<Lot> sip = recorded.stream().filter(Lot::sip).toList();
         BigDecimal sipTotal = net(sip);
         List<Xirr.Flow> flows = new ArrayList<>();
-        boolean estimated = false;
+        boolean estimated = recorded.size() != lots.size(); // duplicate matching is heuristic
+        boolean hasSale = recorded.stream().anyMatch(l -> !l.buy());
 
-        if (!manual.isEmpty()) {
+        if (hasSale) {
+            // Sale proceeds are not the cost of units sold. Comparing buys minus proceeds with
+            // remaining cost basis invents cash flows; use recorded flows and flag uncertainty.
+            recorded.forEach(l -> flows.add(new Xirr.Flow(l.date(), l.signed())));
+            estimated = true;
+        } else if (!manual.isEmpty()) {
             BigDecimal covered = net(recorded); // manual purchases plus tracked SIPs, net of sales
             boolean exact = investedAmount == null || investedAmount.signum() <= 0
                     || covered.compareTo(investedAmount.multiply(COVERAGE)) >= 0;
@@ -99,12 +120,14 @@ public class XirrService {
                 addBeforeTracking(flows, since, investedAmount.subtract(covered), firstDate(sip), hasSipPlan || !sip.isEmpty(), today);
                 estimated = true;
             }
+            if (investedAmount == null || covered.compareTo(investedAmount) != 0) estimated = true;
             recorded.forEach(l -> flows.add(new Xirr.Flow(l.date(), l.signed())));
         } else {
             if (investedAmount == null || startDate == null || startDate.isAfter(today)) return null;
             BigDecimal before = investedAmount.subtract(sipTotal);
             if (before.signum() > 0) {
-                estimated = addBeforeTracking(flows, startDate, before, firstDate(sip), hasSipPlan, today);
+                addBeforeTracking(flows, startDate, before, firstDate(sip), hasSipPlan, today);
+                estimated = true; // the dates of this pre-tracking money are not known
             } else if (before.signum() < 0) {
                 estimated = true; // tracked SIPs already exceed the amount put in on record: one of them is stale
             }

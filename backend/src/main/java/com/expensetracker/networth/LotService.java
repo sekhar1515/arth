@@ -49,7 +49,7 @@ public class LotService {
     }
 
     public record LotsView(UUID holdingId, String holdingName, BigDecimal currentPrice, LocalDate priceDate, List<LotView> lots, List<YearView> years,
-                           BigDecimal xirr, BigDecimal boughtTotal, BigDecimal investedOnRecord, String coverageNote) {
+                           BigDecimal xirr, boolean xirrEstimated, BigDecimal boughtTotal, BigDecimal investedOnRecord, String coverageNote) {
     }
 
     private final NamedParameterJdbcTemplate jdbc;
@@ -62,7 +62,7 @@ public class LotService {
         this.clock = clock;
     }
 
-    private record Row(UUID id, LocalDate date, Kind kind, BigDecimal amount, BigDecimal units, BigDecimal price, String source, String note) {
+    record Row(UUID id, LocalDate date, Kind kind, BigDecimal amount, BigDecimal units, BigDecimal price, String source, String note) {
         /** Units bought or sold: as entered, or worked out from amount ÷ price. */
         BigDecimal unitsKnown() {
             if (units != null) return units;
@@ -86,6 +86,11 @@ public class LotService {
         LocalDate today = TimeConfig.today(clock);
         BigDecimal price = h.getValuationMethod() == ValuationMethod.MARKET_PRICE ? h.getCurrentPrice() : null;
         List<Row> rows = rows(userId, holdingId);
+        boolean hasSales = rows.stream().anyMatch(r -> r.kind() == Kind.SELL);
+        boolean fifoReliable = true;
+        if (hasSales) {
+            try { totalsFromRows(rows); } catch (ApiException e) { fifoReliable = false; }
+        }
         // FIFO: each sale eats into the oldest purchases still held, so sold units stop showing as still owned.
         // remaining[i] = units of buy i left (null when its units are unknown); realised[i] = gain banked from
         // buy i's sold units, or from sale i itself (null when units are unknown or a sale outruns the purchases).
@@ -93,6 +98,7 @@ public class LotService {
         BigDecimal[] realised = new BigDecimal[rows.size()];
         for (int i = 0; i < rows.size(); i++) {
             Row r = rows.get(i);
+            if (!fifoReliable) continue;
             if (r.kind() == Kind.BUY) {
                 remaining[i] = r.unitsKnown();
                 realised[i] = r.unitsKnown() == null ? null : BigDecimal.ZERO;
@@ -122,8 +128,8 @@ public class LotService {
             BigDecimal u = r.unitsKnown();
             if (r.kind() == Kind.BUY) {
                 bought = bought.add(r.amount());
-                byYear.computeIfAbsent(r.date().getYear(), k -> new ArrayList<>()).add(i);
-                if (u != null && price != null) {
+                if (fifoReliable) byYear.computeIfAbsent(r.date().getYear(), k -> new ArrayList<>()).add(i);
+                if (u != null && price != null && remaining[i] != null) {
                     BigDecimal remainingCost = remainingCost(r, remaining[i]);
                     value = remaining[i].multiply(price).setScale(2, RoundingMode.HALF_UP);
                     gain = value.subtract(remainingCost);
@@ -158,24 +164,29 @@ public class LotService {
             years.add(new YearView(year, invested, value, value == null ? null : value.subtract(invested), yearly, list.size()));
         });
         String coverage = null;
-        if (h.getInvestedAmount() != null && !rows.isEmpty()) {
-            BigDecimal sold = rows.stream().filter(r -> r.kind() == Kind.SELL).map(Row::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
-            BigDecimal net = bought.subtract(sold);
-            if (net.compareTo(h.getInvestedAmount().multiply(new BigDecimal("0.98"))) < 0) {
-                coverage = "These purchases add up to " + com.expensetracker.analytics.InrFormat.format(net) + " of the "
-                        + com.expensetracker.analytics.InrFormat.format(h.getInvestedAmount()) + " you've put in. Add the rest for an exact XIRR.";
-            }
+        if (!fifoReliable) {
+            coverage = "Sales cannot be matched reliably to purchases: check for missing units, prices or earlier purchases. Lot gains are unavailable.";
+        } else if (hasSales) {
+            coverage = "This return uses recorded cash flows; sale proceeds do not establish the remaining cost basis. Check that the full history is recorded.";
+        } else if (!rows.isEmpty() && h.getInvestedAmount() == null) {
+            coverage = "The amount invested is unknown, so the completeness of these purchases cannot be checked.";
+        } else if (!rows.isEmpty() && bought.compareTo(h.getInvestedAmount()) != 0) {
+            coverage = "Recorded purchases total " + com.expensetracker.analytics.InrFormat.format(bought)
+                    + "; the amount invested on record is " + com.expensetracker.analytics.InrFormat.format(h.getInvestedAmount())
+                    + ". Check the full history before relying on this return.";
         }
         BigDecimal xirr = null;
-        if (!rows.isEmpty()) {
-            BigDecimal valueNow = Valuation.value(h.valuationInputs(), today).value();
+        var valuation = Valuation.value(h.valuationInputs(), today);
+        if (!rows.isEmpty() && XirrService.hasUsableMarketValue(h)) {
+            BigDecimal valueNow = valuation.value();
             List<Xirr.Flow> flows = new ArrayList<>();
             rows.forEach(r -> flows.add(new Xirr.Flow(r.date(), r.kind() == Kind.BUY ? r.amount().negate() : r.amount())));
             if (valueNow.signum() > 0) flows.add(new Xirr.Flow(today, valueNow));
             xirr = Xirr.percent(flows);
         }
+        boolean xirrEstimated = xirr != null && (coverage != null || valuation.estimated());
         return new LotsView(h.getId(), h.getName(), price, h.getPriceAsOf() == null ? null : h.getPriceAsOf().atZone(TimeConfig.IST).toLocalDate(),
-                lots, years, xirr, bought, h.getInvestedAmount(), coverage);
+                lots, years, xirr, xirrEstimated, bought, h.getInvestedAmount(), coverage);
     }
 
     /** Cost of the units of a purchase still held; the whole amount when its units (so any sale of it) are unknown. */
@@ -219,31 +230,50 @@ public class LotService {
         return view(userId, holdingId);
     }
 
-    /** "These are all my purchases": units, amount put in (average cost of what's left) and start date from the history. */
-    private void setTotals(UUID userId, Holding h) {
-        List<Row> rows = rows(userId, h.getId());
-        if (rows.isEmpty()) return;
-        BigDecimal buyAmount = BigDecimal.ZERO, buyUnits = BigDecimal.ZERO, sellUnits = BigDecimal.ZERO, sellAmount = BigDecimal.ZERO;
-        boolean unitsKnown = true;
-        for (Row r : rows) {
-            BigDecimal u = r.unitsKnown();
-            if (u == null) unitsKnown = false;
-            if (r.kind() == Kind.BUY) {
-                buyAmount = buyAmount.add(r.amount());
-                if (u != null) buyUnits = buyUnits.add(u);
-            } else {
-                sellAmount = sellAmount.add(r.amount());
-                if (u != null) sellUnits = sellUnits.add(u);
+    record HoldingTotals(BigDecimal units, BigDecimal cost, LocalDate startDate) {}
+    private record OpenLot(BigDecimal units, BigDecimal cost) {}
+
+    /** Use the same FIFO treatment as the per-purchase gain view. */
+    static HoldingTotals totalsFromRows(List<Row> rows) {
+        if (rows.isEmpty()) return null;
+        boolean hasSale = rows.stream().anyMatch(r -> r.kind() == Kind.SELL);
+        boolean unitsKnown = rows.stream().allMatch(r -> r.unitsKnown() != null && r.unitsKnown().signum() > 0);
+        if (!unitsKnown) {
+            if (hasSale) throw ApiException.badRequest("Units or a unit price are required for every purchase and sale before updating totals.");
+            BigDecimal cost = rows.stream().map(Row::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
+            return new HoldingTotals(null, cost.setScale(2, RoundingMode.HALF_UP), rows.get(0).date());
+        }
+        List<OpenLot> open = new ArrayList<>();
+        for (Row row : rows) {
+            BigDecimal units = row.unitsKnown();
+            if (row.kind() == Kind.BUY) {
+                open.add(new OpenLot(units, row.amount()));
+                continue;
             }
+            BigDecimal toSell = units;
+            for (int i = 0; i < open.size() && toSell.signum() > 0; i++) {
+                OpenLot lot = open.get(i);
+                if (lot.units().signum() == 0) continue;
+                BigDecimal taken = lot.units().min(toSell);
+                BigDecimal remaining = lot.units().subtract(taken);
+                BigDecimal remainingCost = lot.cost().multiply(remaining).divide(lot.units(), 12, RoundingMode.HALF_UP);
+                open.set(i, new OpenLot(remaining, remainingCost));
+                toSell = toSell.subtract(taken);
+            }
+            if (toSell.signum() > 0) throw ApiException.badRequest("A sale exceeds the units bought before that date. Add the missing purchases first.");
         }
-        if (unitsKnown && buyUnits.signum() > 0) {
-            BigDecimal left = buyUnits.subtract(sellUnits).max(BigDecimal.ZERO);
-            if (h.getValuationMethod() == ValuationMethod.MARKET_PRICE) h.setUnits(left.setScale(6, RoundingMode.HALF_UP));
-            h.setInvestedAmount(buyAmount.multiply(left).divide(buyUnits, 2, RoundingMode.HALF_UP)); // average cost of units still held
-        } else {
-            h.setInvestedAmount(buyAmount.subtract(sellAmount).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP));
-        }
-        h.setStartDate(rows.get(0).date());
+        BigDecimal remainingUnits = open.stream().map(OpenLot::units).reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal remainingCost = open.stream().map(lot -> lot.cost().setScale(2, RoundingMode.HALF_UP)).reduce(BigDecimal.ZERO, BigDecimal::add);
+        return new HoldingTotals(remainingUnits.setScale(6, RoundingMode.HALF_UP), remainingCost.setScale(2, RoundingMode.HALF_UP), rows.get(0).date());
+    }
+
+    /** "These are all my purchases": derive the remaining units and FIFO cost from the history. */
+    private void setTotals(UUID userId, Holding h) {
+        HoldingTotals totals = totalsFromRows(rows(userId, h.getId()));
+        if (totals == null) return;
+        if (totals.units() != null && h.getValuationMethod() == ValuationMethod.MARKET_PRICE) h.setUnits(totals.units());
+        h.setInvestedAmount(totals.cost());
+        h.setStartDate(totals.startDate());
     }
 
     @Transactional

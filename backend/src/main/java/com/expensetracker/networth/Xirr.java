@@ -5,6 +5,7 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.Comparator;
+import java.util.TreeMap;
 import java.util.List;
 
 /**
@@ -26,11 +27,22 @@ public final class Xirr {
     private Xirr() {
     }
 
-    /** XIRR as a percentage (e.g. 12.34), or null when it can't be worked out meaningfully. */
+    /** XIRR as a percentage (e.g. 12.34), or null when it cannot be determined unambiguously or meaningfully. */
     public static BigDecimal percent(List<Flow> flows) {
         if (flows == null) return null;
-        // zero flows carry no money; they must not stretch the span the guards below look at
-        List<Flow> real = flows.stream().filter(f -> f.amount().signum() != 0).toList();
+        // Net flows on the same day before checking sign changes. For nonconventional flows,
+        // multiple mathematically valid rates may exist; don't silently choose one as the return.
+        var byDate = new TreeMap<LocalDate, BigDecimal>();
+        for (Flow flow : flows) byDate.merge(flow.date(), flow.amount(), BigDecimal::add);
+        List<Flow> real = byDate.entrySet().stream().filter(e -> e.getValue().signum() != 0)
+                .map(e -> new Flow(e.getKey(), e.getValue())).toList();
+        int changes = 0, previous = 0;
+        for (Flow flow : real) {
+            int sign = flow.amount().signum();
+            if (previous != 0 && sign != previous) changes++;
+            previous = sign;
+        }
+        if (changes > 1) return null;
         if (real.size() < 2) return null;
         boolean in = real.stream().anyMatch(f -> f.amount().signum() < 0);
         boolean out = real.stream().anyMatch(f -> f.amount().signum() > 0);
