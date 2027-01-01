@@ -24,7 +24,7 @@ type Lot = {
 type Year = { year: number; invested: number; valueToday: number | null; gain: number | null; yearlyReturn: number | null; purchases: number };
 type LotsView = {
   holdingId: string; holdingName: string; currentPrice: number | null; priceDate: string | null; lots: Lot[]; years: Year[];
-  xirr: number | null; boughtTotal: number; investedOnRecord: number | null; coverageNote: string | null;
+  xirr: number | null; xirrEstimated: boolean; boughtTotal: number; investedOnRecord: number | null; coverageNote: string | null;
 };
 type Draft = { date: string; kind: "BUY" | "SELL"; amount: string; units: string; price: string };
 
@@ -38,7 +38,7 @@ function Pct({ v }: { v: number | null }) {
 }
 
 /**
- * Each purchase on its own date and price: exact XIRR, how each purchase has done (gain and its own yearly return),
+ * Each purchase on its own date and price: XIRR, how each purchase has done (gain and its own yearly return),
  * and how the money put in each year has done.
  */
 export function PurchasesDialog({ holding, open, onOpenChange }: { holding: Holding; open: boolean; onOpenChange: (o: boolean) => void }) {
@@ -84,12 +84,12 @@ export function PurchasesDialog({ holding, open, onOpenChange }: { holding: Hold
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent wide title={`Purchases & returns: ${holding.name}`}
-        description="Add each purchase on its own date and price. Arth works out your exact XIRR and how the money put in at each stage has done.">
+        description="Add each purchase on its own date and price. Arth estimates returns from the purchase and sale history you enter. Missing flows or uncertain cost basis affect the result.">
         {view.isError ? <ErrorState error={view.error} retry={() => view.refetch()} /> : !v ? <Skeleton className="h-40" /> : (
           <div className="space-y-5">
             <div className="flex flex-wrap items-center gap-x-5 gap-y-1 rounded-2xl bg-surface-2 px-4 py-3 text-sm">
-              {v.xirr != null ? <span className="inline-flex items-center gap-2">Average yearly return <XirrBadge value={v.xirr} /></span>
-                : <span className="text-ink-2">Add purchases to see your XIRR.</span>}
+              {v.xirr != null ? <span className="inline-flex items-center gap-2">Yearly return from recorded entries <XirrBadge value={v.xirr} estimated={v.xirrEstimated} /></span>
+                : <span className="text-ink-2">XIRR is unavailable for these cash flows. Check the history, dates and current value.</span>}
               {v.currentPrice != null && <span className="text-xs text-ink-3">Valued at ₹{v.currentPrice}{v.priceDate ? ` (${day(v.priceDate)})` : ""}</span>}
               {v.coverageNote && <span className="basis-full text-xs text-marigold-ink">{v.coverageNote}</span>}
               <span className="basis-full text-xs text-ink-3">XIRR covers this holding as it stands today (current holdings only). Redemptions and IDCW payouts count only if you add them as sales below, and a fully redeemed holding shows no XIRR.</span>
@@ -178,7 +178,7 @@ export function PurchasesDialog({ holding, open, onOpenChange }: { holding: Hold
               <p className="mt-2 text-xs text-ink-3">Amount alone is enough for XIRR; add units or price per unit to see how each purchase has done. Your account statement or the fund&apos;s CAS lists these. Don&apos;t add SIP instalments Arth already shows above — they&apos;d be counted twice.</p>
               <label className="mt-3 flex items-start gap-2 text-sm">
                 <input type="checkbox" className="mt-1" checked={setTotals} onChange={(e) => setSetTotals(e.target.checked)} />
-                <span>These are all my purchases: set the units, amount put in and start date from them</span>
+                <span>This is my complete purchase and sale history: set units and remaining FIFO cost from it</span>
               </label>
               <Button className="mt-3 w-full" disabled={busy || ready.length === 0} onClick={save}>
                 {ready.length > 1 ? `Add ${ready.length} entries` : "Add purchase"}

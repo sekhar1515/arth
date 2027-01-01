@@ -19,12 +19,12 @@ import java.util.UUID;
 
 /**
  * "Your stocks are falling more than expected" alerts, checked hourly by {@link AlertScheduler} and deduped
- * per portfolio per day, so one bad day produces one notification (in-app, plus e-mail when enabled).
+ * per portfolio per market date and per holding per calendar day (in-app, plus e-mail when enabled).
  *
  * <p>Thresholds: a portfolio down {@value #PORTFOLIO_DAY_FALL_PCT}% or more on the latest NAV/close day, or
- * {@value #PORTFOLIO_3DAY_FALL_PCT}% or more over the last 3 recorded days (gain change, so SIPs don't count),
- * or any single holding down {@value #HOLDING_DAY_FALL_PCT}% or more in a day. Holding fallers are listed
- * inside the same notification, never one notification per holding.
+ * {@value #PORTFOLIO_3DAY_FALL_PCT}% or more over the last 3 recorded days (change in recorded unrealised gain; affected by holdings or cost-basis changes),
+ * or any single holding down {@value #HOLDING_DAY_FALL_PCT}% or more versus its previous close/NAV.
+ * Holding alerts repeat daily while the last available close remains below that threshold.
  */
 @Component
 public class InvestmentFallAlerts {
@@ -67,14 +67,22 @@ public class InvestmentFallAlerts {
         List<NetWorthService.Item> items = s.assetGroups().stream().flatMap(g -> g.items().stream()).toList();
         LocalDate latestDay = items.stream().map(NetWorthService.Item::dayChangeOn)
                 .filter(java.util.Objects::nonNull).max(Comparator.naturalOrder()).orElse(today);
-        List<Faller> fallers = items.stream()
-                .filter(i -> i.dayChangePct() != null && i.dayChangePct().compareTo(HOLDING_DAY_FALL_PCT) <= 0)
-                .sorted(Comparator.comparing(NetWorthService.Item::dayChangePct))
-                .limit(3)
-                .map(i -> new Faller(i.name(), i.dayChangePct(), i.dayChange()))
-                .toList();
+        boolean parents = owner == HoldingOwner.PARENTS;
+        String whose = parents ? "Your parents' investments" : "Your investments";
+        String link = parents ? "/investments?owner=PARENTS" : "/investments";
+        // Each holding has its own price date: never attribute an older close to the newest holding's date.
+        int holdingAlerts = 0;
+        for (NetWorthService.Item item : items) {
+            if (!isHoldingFall(item)) continue;
+            String title = item.name() + " fell " + pct(item.dayChangePct().abs()) + " at the latest close";
+            String body = item.name() + " moved " + pct(item.dayChangePct())
+                    + " compared with its previous available close or NAV. Latest price date: " + item.dayChangeOn()
+                    + ". This is end-of-day data, not a live quote. You will get at most one alert per holding per day while this condition remains true.";
+            if (notifications.notify(userId, NotificationService.Topic.INVESTMENT, "HOLDING_FALL", "WARNING",
+                    title, body, link, "holding-fall:" + owner.name() + ":" + item.id() + ":" + today)) holdingAlerts++;
+        }
 
-        // Last 3 recorded days: nightly snapshots with today's live point on top; gain change excludes SIPs.
+        // Last 3 recorded days: a change in recorded unrealised gain, not a cash-flow-adjusted return.
         List<PortfolioHistoryService.Point> pts = new ArrayList<>(history.history(userId, owner, 1));
         PortfolioHistoryService.Point live = new PortfolioHistoryService.Point(today, s.holdingsValue(),
                 s.investedInHoldings(), s.holdingsGain() == null ? BigDecimal.ZERO : s.holdingsGain());
@@ -89,15 +97,21 @@ public class InvestmentFallAlerts {
                     : threeChange.multiply(BigDecimal.valueOf(100)).divide(base.value(), 2, RoundingMode.HALF_UP);
         }
 
-        Optional<Alert> alert = evaluate(latestDay, s.holdingsDayChange(), s.holdingsDayChangePct(), threeChange, threePct, fallers);
-        if (alert.isEmpty()) return 0;
+        // A portfolio total made from movements on different dates is not a single-day return.
+        boolean sameDay = items.stream().filter(i -> "HOLDING".equals(i.kind()))
+                .allMatch(i -> i.dayChangePct() != null && latestDay.equals(i.dayChangeOn()));
+        Optional<Alert> alert = evaluate(latestDay, sameDay ? s.holdingsDayChange() : null,
+                sameDay ? s.holdingsDayChangePct() : null, threeChange, threePct, List.of());
+        if (alert.isEmpty()) return holdingAlerts;
         Alert a = alert.get();
-        boolean parents = owner == HoldingOwner.PARENTS;
-        String whose = parents ? "Your parents' investments" : "Your investments";
-        String link = parents ? "/investments?owner=PARENTS" : "/investments";
-        return notifications.notify(userId, NotificationService.Topic.INVESTMENT, "INVESTMENT_FALL", "WARNING",
+        return holdingAlerts + (notifications.notify(userId, NotificationService.Topic.INVESTMENT, "INVESTMENT_FALL", "WARNING",
                 title(whose, a), body(whose, a), link,
-                "invest-fall:" + owner.name() + ":" + a.date()) ? 1 : 0;
+                "invest-fall:" + owner.name() + ":" + a.date()) ? 1 : 0);
+    }
+
+    static boolean isHoldingFall(NetWorthService.Item item) {
+        return "HOLDING".equals(item.kind()) && item.dayChangeOn() != null && item.dayChangePct() != null
+                && item.dayChangePct().compareTo(HOLDING_DAY_FALL_PCT) <= 0;
     }
 
     /** Pure threshold logic, unit-tested: an alert fires when any threshold is crossed. */
@@ -112,9 +126,9 @@ public class InvestmentFallAlerts {
 
     private static String title(String whose, Alert a) {
         if (a.dayPct() != null && a.dayPct().compareTo(PORTFOLIO_DAY_FALL_PCT) <= 0)
-            return whose + " fell " + pct(a.dayPct()) + " on " + a.date();
+            return whose + " fell " + pct(a.dayPct().abs()) + " on " + a.date();
         if (a.threeDayPct() != null && a.threeDayPct().compareTo(PORTFOLIO_3DAY_FALL_PCT) <= 0)
-            return whose + " fell " + pct(a.threeDayPct()) + " over the last 3 recorded days";
+            return whose + ": recorded gain changed " + pct(a.threeDayPct()) + " over 3 recorded days";
         return "Some of " + whose.toLowerCase() + " fell sharply on " + a.date();
     }
 
@@ -126,7 +140,7 @@ public class InvestmentFallAlerts {
         if (a.threeDayChange() != null && a.threeDayPct() != null
                 && a.threeDayPct().compareTo(PORTFOLIO_3DAY_FALL_PCT) <= 0)
             b.append("Over the last 3 recorded days: ").append(signed(a.threeDayChange()))
-                    .append(" (").append(pct(a.threeDayPct())).append("), not counting money you added. ");
+                    .append(" (").append(pct(a.threeDayPct())).append("). Changes to holdings or cost basis can affect this figure. ");
         if (!a.fallers().isEmpty()) {
             b.append("Biggest fallers: ");
             for (int i = 0; i < a.fallers().size(); i++) {

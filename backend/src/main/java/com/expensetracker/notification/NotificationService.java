@@ -53,6 +53,14 @@ public class NotificationService {
     public boolean notify(UUID userId, Topic topic, String type, String severity, String title, String body, String link, String dedupeKey) {
         NotificationPreferences p = prefs(userId);
         if (!enabled(p, topic)) return false;
+        if ("HOLDING_FALL".equals(type)) {
+            // Persist the event identity separately from the dismissible inbox. Both inserts share this transaction.
+            int claimed = jdbc.update("""
+                    INSERT INTO holding_alert_deduplication (user_id, dedupe_key) VALUES (:u, :key)
+                    ON CONFLICT (user_id, dedupe_key) DO NOTHING
+                    """, new MapSqlParameterSource("u", userId).addValue("key", cut(dedupeKey, 200)));
+            if (claimed == 0) return false;
+        }
         UUID id = UUID.randomUUID();
         int inserted = jdbc.update("""
                 INSERT INTO notifications (id, user_id, type, severity, title, body, link, dedupe_key)
